@@ -21,6 +21,15 @@ public final class AbApplication extends Application {
         installCrashHandler();
         replayPendingCrash();
         super.onCreate();
+        // COUI-Kit：M3 适配要求在整个进程里只初始化一次默认样式（SKILL.md 红线）。
+        // CouiMaterial3Style 会在组件消费处读取宿主 MaterialTheme，让 COUI 控件
+        // 沿用本 App 的雾青配色与系统深浅模式；构造参数 true = 使用 HCT 生成强调色。
+        // 放在 super.onCreate() 之后、任何界面组合之前，并用 try 兜底避免阻断启动。
+        try {
+            com.itos.coui.theme.Coui.INSTANCE.initialize(
+                    new com.itos.coui.material3.CouiMaterial3Style(true));
+        } catch (Throwable ignored) {
+        }
         try {
             ConfStore.init(this);
         } catch (Throwable ignored) {

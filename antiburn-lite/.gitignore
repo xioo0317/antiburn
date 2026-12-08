@@ -2,3 +2,5 @@
 # v3.4.0 正式版签名（不入库）
 *.jks
 keystore.properties
+# 共享调试签名：本地 / CI 各自用 keytool 生成，绝不入库
+debug.keystore

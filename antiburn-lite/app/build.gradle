@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace 'io.github.wumisc.antiburn'
+    // COUI-Kit 17.0.0 的 aarMetadata 要求 minCompileSdk = 37.1（AGP >= 9.1.0）。
+    // AGP 9.4.1 的 Groovy DSL 用 compileSdkMinor 补齐次版本号。
     compileSdk 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId "io.github.wumisc.antiburn"
@@ -90,23 +93,23 @@ android {
 // 旧版额外的顶层 kotlin{} 块在 AGP 9 内置 Kotlin 下可能找不到扩展，导致配置阶段直接失败，故移除。
 
 dependencies {
-    // Compose
-    implementation 'androidx.activity:activity-compose:1.9.3'
-    def composeBom = platform('androidx.compose:compose-bom:2024.12.01')
+    // Compose：与 COUI-Kit 17.0.0 的传递依赖对齐（Compose 1.13.x / material3 1.5.0）。
+    // 旧 BOM 2024.12.01 会把 Compose 压到 1.7.x，与 coui 的 1.13.0 不匹配，故整体升级。
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    def composeBom = platform('androidx.compose:compose-bom:2026.12.00')
     implementation composeBom
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.compose.runtime:runtime'
+    implementation 'androidx.compose.ui:ui-graphics'
 
-    // Miuix 液态玻璃（原生 drawBackdrop + blur + lens + vibrancy，0.9.4 锁定）
-    implementation 'top.yukonga.miuix.kmp:miuix-blur:0.9.4'
-    implementation 'top.yukonga.miuix.kmp:miuix-ui:0.9.4'
-    implementation 'top.yukonga.miuix.kmp:miuix-squircle:0.9.4'
+    // COUI-Kit：coui / coui-material3 / coui-icons 必须同版本、同渠道（Maven Central 正式版 17.0.0）。
+    // coui-material3 负责把宿主 MaterialTheme 桥接给 COUI 组件；coui-icons 提供官方图标集。
+    implementation 'io.github.itoseo:coui:17.0.0'
+    implementation 'io.github.itoseo:coui-material3:17.0.0'
+    implementation 'io.github.itoseo:coui-icons:17.0.0'
 
-    // Kyant0 AndroidLiquidGlass 底层库（成品 LiquidBottomTabs 液态玻璃导航栏依赖，Maven Central）
-    implementation "io.github.kyant0:backdrop-android:2.0.1"
-    implementation "io.github.kyant0:shapes:1.2.1"
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
 
     // LSPosed/Xposed API（仅编译期）：SystemUI/抖音/红果 Hook 引擎

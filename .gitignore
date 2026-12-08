@@ -12,3 +12,5 @@ build/
 *.iml
 .idea/
 *.jar
+# Gradle Wrapper 必须入库：否则 clone 后没有 gradlew / jar，CI 无法执行 ./gradlew
+!antiburn-lite/gradle/wrapper/gradle-wrapper.jar
