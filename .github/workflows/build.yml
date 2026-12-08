@@ -11,6 +11,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # ubuntu-latest 已预装 Android SDK，显式固定路径避免被第三方 action 覆盖。
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: 检出代码
@@ -23,16 +27,21 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: 配置 Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: 安装编译所需 SDK 包
+        # 不用 android-actions/setup-android@v3：它会尝试安装已下架的 "tools" 包并直接失败。
+        # runner 自带 cmdline-tools，直接调用其 sdkmanager。
         # COUI-Kit 17.0.0 的 aarMetadata 要求 minCompileSdk = 37.1，
         # 工程用 compileSdk 37 + compileSdkMinor = 1，AGP 9.4.1 / build-tools 37.0.0。
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "build-tools;37.0.0" "platforms;android-37.1" > /dev/null
-          sdkmanager --list | grep -E "android-37\.1|build-tools;37\.0\.0" || true
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)"
+          fi
+          echo "sdkmanager = $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
+            "platform-tools" "build-tools;37.0.0" "platforms;android-37.1" > /dev/null
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list | grep -E "android-37\.1|build-tools;37\.0\.0" || true
 
       - name: 生成共享调试签名
         # build.gradle 的 shared / release 兜底签名指向工程根 debug.keystore（不入库）。
