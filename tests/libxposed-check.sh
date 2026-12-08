@@ -44,7 +44,7 @@ grep -qx 'staticScope=true' "$RES/module.prop" 2>/dev/null \
     && ok "module.prop staticScope=true" || bad "module.prop staticScope=true" "$(cat "$RES/module.prop" 2>/dev/null)"
 
 ENTRY=$(cat "$RES/java_init.list" 2>/dev/null | tr -d '\r' | head -1)
-[ "$ENTRY" = "io.github.wumisc.antiburn.LibXposedEntry" ] \
+[ "$ENTRY" = "com.android.antiburn.LibXposedEntry" ] \
     && ok "java_init.list 唯一入口 = LibXposedEntry" || bad "java_init.list 入口" "实际=$ENTRY"
 
 ENTRY_SRC=$PROJ/app/src/main/java/$(echo "$ENTRY" | tr '.' '/').java
@@ -105,16 +105,16 @@ else
         && bad "APK 无 legacy assets/xposed_init" "仍存在" || ok "APK 无 legacy assets/xposed_init"
 
     BADGING=$("$AAPT" dump badging "$APK" 2>/dev/null | head -2)
-    echo "$BADGING" | grep -q "name='io.github.wumisc.antiburn'" \
-        && ok "applicationId = io.github.wumisc.antiburn（与清单命名空间一致，组件名可解析）" \
+    echo "$BADGING" | grep -q "name='com.android.antiburn'" \
+        && ok "applicationId = com.android.antiburn（与清单命名空间一致，组件名可解析）" \
         || bad "applicationId" "$BADGING"
     echo "$BADGING" | grep -q "versionCode='129'" \
         && ok "versionCode=129" || bad "versionCode" "$BADGING"
     echo "$BADGING" | grep -q "versionName='3.2.30'" \
         && ok "versionName=3.2.30" || bad "versionName" "$BADGING"
     "$AAPT" dump xmltree --file AndroidManifest.xml "$APK" 2>/dev/null \
-        | grep -q 'io.github.wumisc.antiburn.config' \
-        && ok "provider authority = io.github.wumisc.antiburn.config" || bad "provider authority" "不符"
+        | grep -q 'com.android.antiburn.config' \
+        && ok "provider authority = com.android.antiburn.config" || bad "provider authority" "不符"
 fi
 
 echo

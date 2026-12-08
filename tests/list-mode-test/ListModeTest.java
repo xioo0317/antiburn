@@ -6,9 +6,9 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.wumisc.antiburn.Config;
-import io.github.wumisc.antiburn.ConfStore;
-import io.github.wumisc.antiburn.LivePause;
+import com.android.antiburn.Config;
+import com.android.antiburn.ConfStore;
+import com.android.antiburn.LivePause;
 
 /**
  * v2.8 黑白名单模式回归测试（纯 JVM，直接调用真实字节码，不复制逻辑）。

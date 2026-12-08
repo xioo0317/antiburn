@@ -1,5 +1,5 @@
 import android.content.Context;
-import io.github.wumisc.antiburn.ConfStore;
+import com.android.antiburn.ConfStore;
 
 import java.io.File;
 import java.lang.reflect.Field;

@@ -2068,7 +2068,7 @@ public class FeatureAuditTest {
             boolean behaviorOk = false;
             String detail = "未执行";
             try {
-                Class<?> cc = Class.forName("io.github.wumisc.antiburn.ConfStore");
+                Class<?> cc = Class.forName("com.android.antiburn.ConfStore");
                 java.lang.reflect.Method m = cc.getDeclaredMethod("mergeUniqueLines", String[].class);
                 m.setAccessible(true);
                 // base 含重复行；mirror 含两条镜像独有行 + 两条与 base 完全相同的行。
@@ -3835,7 +3835,7 @@ public class FeatureAuditTest {
                     "T-54-G6c config 只多声明通知事件一种（仍不含 typeAllMask）", "");
 
             // G7 · 纯几何行为断言（反射真实 OverlayGeometry.statusBar）
-            Class<?> ogeh = Class.forName("io.github.wumisc.antiburn.OverlayGeometry");
+            Class<?> ogeh = Class.forName("com.android.antiburn.OverlayGeometry");
             java.lang.reflect.Method statusBarMethod = ogeh.getMethod("statusBar", int.class, int.class, int.class);
             Object r1 = statusBarMethod.invoke(null, 1080, 2400, 72);
             int bottom1 = r1.getClass().getField("bottom").getInt(r1);
@@ -4238,9 +4238,9 @@ public class FeatureAuditTest {
         System.out.println("== T-65 闪退修复 ==");
         {
             String cfg325 = stripComments(read(dir.resolve("Config.java")));
-            // API 102 实验分支：自身包名改成前缀判定（稳定版 io.github.wumisc.antiburn
+            // API 102 实验分支：自身包名改成前缀判定（稳定版 com.android.antiburn
             // 与实验版 …antiburn.api102 共存时都视为「自己的界面」），语义不变。
-            int selfGuard = cfg325.indexOf("pkg.startsWith(\"io.github.wumisc.antiburn\")");
+            int selfGuard = cfg325.indexOf("pkg.startsWith(\"com.android.antiburn\")");
             boolean selfExempt = selfGuard > 0
                     && cfg325.substring(selfGuard, Math.min(cfg325.length(), selfGuard + 120)).contains("return false");
             check(selfExempt,
@@ -4337,12 +4337,12 @@ public class FeatureAuditTest {
 
         // ---------- T-69 靶场：四 App 遮盖矩阵 + 显隐对称 ----------
         {
-            java.lang.reflect.Method rectsM = Class.forName("io.github.wumisc.antiburn.AppRegions")
+            java.lang.reflect.Method rectsM = Class.forName("com.android.antiburn.AppRegions")
                     .getMethod("rects", int.class, int.class, int.class, int.class);
-            java.lang.reflect.Field fR = Class.forName("io.github.wumisc.antiburn.AppRegions").getField("R");
-            java.lang.reflect.Field fT = Class.forName("io.github.wumisc.antiburn.AppRegions").getField("T");
-            java.lang.reflect.Field fB = Class.forName("io.github.wumisc.antiburn.AppRegions").getField("B");
-            java.lang.reflect.Field fC = Class.forName("io.github.wumisc.antiburn.AppRegions").getField("C");
+            java.lang.reflect.Field fR = Class.forName("com.android.antiburn.AppRegions").getField("R");
+            java.lang.reflect.Field fT = Class.forName("com.android.antiburn.AppRegions").getField("T");
+            java.lang.reflect.Field fB = Class.forName("com.android.antiburn.AppRegions").getField("B");
+            java.lang.reflect.Field fC = Class.forName("com.android.antiburn.AppRegions").getField("C");
             int vR = fR.getInt(null), vT = fT.getInt(null), vB = fB.getInt(null), vC = fC.getInt(null);
             int all = vR | vT | vB | vC;
 
@@ -4439,7 +4439,7 @@ public class FeatureAuditTest {
             // A7 · 裁剪配置：release 开 minify+shrink，但不改名、模块整包 keep
             check(gd71.contains("minifyEnabled true") && gd71.contains("shrinkResources true")
                             && pg71.contains("-dontobfuscate")
-                            && pg71.contains("-keep class io.github.wumisc.antiburn.** { *; }"),
+                            && pg71.contains("-keep class com.android.antiburn.** { *; }"),
                     "T-71-A7 3.48MB 裁剪口径：删未用/压缩资源，但零改名、模块类全 keep", "");
             // A8 · 比例：R 80 / B 86，T 与 C 不动
             check(rg71.contains("w * 0.80f") && rg71.contains("h * 0.86f")
@@ -5167,7 +5167,7 @@ public class FeatureAuditTest {
             check(gs88.contains("已自愈恢复"),
                     "T-88-A12 自愈后通知如实说明，不假装一直没停", "");
             check(man88.contains("\".HealReceiver\"") && man88.contains("android:exported=\"false\"")
-                            && man88.contains("io.github.wumisc.antiburn.HEAL")
+                            && man88.contains("com.android.antiburn.HEAL")
                             && man88.contains("android.intent.action.MY_PACKAGE_REPLACED"),
                     "T-88-A13 接收器已注册、不导出、只收自家动作与覆盖安装", "");
             check(!man88.contains("SCHEDULE_EXACT_ALARM") && !man88.contains("USE_EXACT_ALARM"),
@@ -5347,11 +5347,11 @@ public class FeatureAuditTest {
             String sr = read(dir.resolve("SelfReload.java"));
             // v3.5.6：两条 DexClassLoader 构造都换成 SelfDexLoader（extends DexClassLoader），
             // 对模块包名做「先子后父」—— 双亲委派下父加载器（ApiOnlyParent）会先被问，
-            // 它对 io.github.wumisc.antiburn.* 一律抛 CNFE，类永远到不了子加载器。
+            // 它对 com.android.antiburn.* 一律抛 CNFE，类永远到不了子加载器。
             check(sr.contains("new SelfDexLoader(loadPath") && sr.contains("extends DexClassLoader")
                             && sr.contains("XposedModule.class.getClassLoader()"),
                     "T-93-A1 新代码从新 APK 载入，父加载器用框架加载器（不在 loader 链上套娃）", "");
-            check(sr.contains("if (!name.startsWith(\"io.github.wumisc.antiburn.\"))")
+            check(sr.contains("if (!name.startsWith(\"com.android.antiburn.\"))")
                             && sr.contains("c = findClass(name);")
                             && countLiteral(sr, "new SelfDexLoader(") == 2,
                     "T-93-A1b 模块类定向先子后父，两处构造都走 SelfDexLoader（否决双亲委派死锁）", "");
@@ -5899,7 +5899,7 @@ public class FeatureAuditTest {
                             && dy5.contains("private static int ballIntroCount(Context ctx)"),
                     "T-113-A4 引导气泡总共只提示 2 次（宿主 sp 落盘计数，冷启动不再重复弹）", "");
             check(dy5.contains("private static void openSettingsFromBall(")
-                            && dy5.contains("io.github.wumisc.antiburn.MainActivity")
+                            && dy5.contains("com.android.antiburn.MainActivity")
                             && dy5.contains("handler.postDelayed(longPress[0], 600);"),
                     "T-113-A5 长按 600ms 打开模块设置，引导的终点是「能改」", "");
             check(dy5.contains("已全部显示 · 再点一次恢复隐藏")

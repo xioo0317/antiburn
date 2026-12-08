@@ -1,5 +1,5 @@
 import android.content.Context;
-import io.github.wumisc.antiburn.ConfStore;
+import com.android.antiburn.ConfStore;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

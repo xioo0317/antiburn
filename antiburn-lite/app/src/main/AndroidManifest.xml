@@ -154,7 +154,7 @@
              只暴露一小段开关文本，不提供 query/insert/update/delete。 -->
         <provider
             android:name=".ConfigProvider"
-            android:authorities="io.github.wumisc.antiburn.config"
+            android:authorities="com.android.antiburn.config"
             android:exported="true" />
 
         <!--
@@ -172,7 +172,7 @@
             android:name=".HealReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="io.github.wumisc.antiburn.HEAL" />
+                <action android:name="com.android.antiburn.HEAL" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

@@ -1,6 +1,6 @@
 # 防烧屏 · Antiburn
 
-LSPosed / Xposed 模块，包名 `io.github.wumisc.antiburn`。给 OLED 屏做常驻防烧屏：像素位移、状态栏与导航栏兜底、应用内固定区域遮盖，并对抖音 / 红果短剧 / 快手 / B 站的常驻 UI 做分区隐藏。
+LSPosed / Xposed 模块，包名 `com.android.antiburn`。给 OLED 屏做常驻防烧屏：像素位移、状态栏与导航栏兜底、应用内固定区域遮盖，并对抖音 / 红果短剧 / 快手 / B 站的常驻 UI 做分区隐藏。
 
 > **本仓库只做反馈区。** 这里只有源码和 issue：**没有任何 Release、没有 APK、也没有带 APK 的压缩包。**
 > 需要安装或更新，请走 LSPosed 平台 / 镜像仓库（见下）。主仓库只跟进代码与反馈，不再分发安装包。

@@ -5,14 +5,14 @@ plugins {
 }
 
 android {
-    namespace 'io.github.wumisc.antiburn'
+    namespace 'com.android.antiburn'
     // COUI-Kit 17.0.0 的 aarMetadata 要求 minCompileSdk = 37.1（AGP >= 9.1.0）。
     // AGP 9.4.1 的 Groovy DSL 用 compileSdkMinor 补齐次版本号。
     compileSdk 37
     compileSdkMinor = 1
 
     defaultConfig {
-        applicationId "io.github.wumisc.antiburn"
+        applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
         versionCode 197

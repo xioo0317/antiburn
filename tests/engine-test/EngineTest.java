@@ -3,12 +3,12 @@ import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import io.github.wumisc.antiburn.Capability;
-import io.github.wumisc.antiburn.ConfStore;
-import io.github.wumisc.antiburn.Config;
-import io.github.wumisc.antiburn.HookState;
-import io.github.wumisc.antiburn.ListRules;
-import io.github.wumisc.antiburn.OverlayGeometry;
+import com.android.antiburn.Capability;
+import com.android.antiburn.ConfStore;
+import com.android.antiburn.Config;
+import com.android.antiburn.HookState;
+import com.android.antiburn.ListRules;
+import com.android.antiburn.OverlayGeometry;
 
 /**
  * v2.6 双引擎回归测试（纯 JVM，直接跑编译产物里的真实字节码）。

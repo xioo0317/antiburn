@@ -1,4 +1,4 @@
-import io.github.wumisc.antiburn.ThhLiveGate;
+import com.android.antiburn.ThhLiveGate;
 
 /**
  * v3.0.8 P4 / T-50 行为靶场（纯 JVM，零 Android 依赖）。

@@ -1,7 +1,7 @@
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-import io.github.wumisc.antiburn.ConfStore;
+import com.android.antiburn.ConfStore;
 
 /**
  * v2.9 配置层行为测试：名单解析 / 模式归一 / 旧配置迁移 / 多行值编解码。

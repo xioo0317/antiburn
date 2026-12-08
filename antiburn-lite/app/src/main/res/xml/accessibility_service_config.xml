@@ -19,4 +19,4 @@
     android:canRetrieveWindowContent="true"
     android:description="@string/a11y_description"
     android:notificationTimeout="100"
-    android:settingsActivity="io.github.wumisc.antiburn.MainActivity" />
+    android:settingsActivity="com.android.antiburn.MainActivity" />

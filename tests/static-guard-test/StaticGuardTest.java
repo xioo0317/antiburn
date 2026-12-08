@@ -3,9 +3,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import io.github.wumisc.antiburn.StaticGuard;
-import io.github.wumisc.antiburn.StaticGuard.Box;
-import io.github.wumisc.antiburn.StaticGuard.Decision;
+import com.android.antiburn.StaticGuard;
+import com.android.antiburn.StaticGuard.Box;
+import com.android.antiburn.StaticGuard.Decision;
 
 /**
  * 通用静态区判定（StaticGuard）的 JVM 回归测试。
