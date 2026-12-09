@@ -374,28 +374,7 @@ private fun AbHomePage(
 ) {
     val c = state.config
 
-    // 借鉴参考应用的"推荐作用域"卡片：缺作用域时橙色警告(图一)，勾齐后变完成态(图二)。
-    ScopeCard(state, actions, colors)
-
-    Group(
-        title = "总开关",
-        colors = colors,
-        footer = if (state.loaded) "改动会自动落盘，无需手动点保存。" else "正在读取配置…",
-    ) {
-        Item(
-            onClick = { actions.onConfigChange { s -> s.copy(enableStatus = !s.enableStatus) } },
-            title = { CouiText(text = "防烧屏总开关", kind = CouiTextKind.ItemTitle, color = colors.title) },
-            summary = {
-                CouiText(
-                    text = if (c.enableStatus) "已开启：按周期隐藏状态栏 / 导航栏" else "已关闭：所有保护暂停",
-                    kind = CouiTextKind.ItemSummary,
-                    color = colors.summary,
-                )
-            },
-            trailing = { Switch(checked = c.enableStatus, onCheckedChange = null, dark = dark) },
-        )
-    }
-
+    // v3.7.0：运行状态卡片调到最上面，缺少推荐作用域卡片紧随其下。
     Group(
         title = "运行状态",
         colors = colors,
@@ -416,6 +395,28 @@ private fun AbHomePage(
                     color = colors.summary,
                 )
             },
+        )
+    }
+
+    // 借鉴参考应用的"推荐作用域"卡片：缺作用域时橙色警告(图一)，勾齐后变完成态(图二)。
+    ScopeCard(state, actions, colors)
+
+    Group(
+        title = "总开关",
+        colors = colors,
+        footer = if (state.loaded) "改动会自动落盘，无需手动点保存。" else "正在读取配置…",
+    ) {
+        Item(
+            onClick = { actions.onConfigChange { s -> s.copy(enableStatus = !s.enableStatus) } },
+            title = { CouiText(text = "防烧屏总开关", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            summary = {
+                CouiText(
+                    text = if (c.enableStatus) "已开启：按周期隐藏状态栏 / 导航栏" else "已关闭：所有保护暂停",
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            },
+            trailing = { Switch(checked = c.enableStatus, onCheckedChange = null, dark = dark) },
         )
     }
 
@@ -876,6 +877,28 @@ private fun AbDialogs(
         dark = dark,
         title = "发现新版本",
         message = "v${state.updateVersion ?: ""} 已发布，可前往下载更新。",
+        backdrop = backdrop,
+        material = material,
+    )
+
+    // v3.7.0 首次 Root 检测引导（图二/图三）：失败态「退出 / 重新检测」，
+    // 成功态「退出 / 继续」。通过一次后功能层写标记，之后不再弹。
+    Dialog(
+        visible = state.showRootGuide,
+        onDismissRequest = actions.onExitRootGuide,
+        confirmAction = if (state.rootOk) {
+            CouiDialogAction(text = "继续", onClick = actions.onContinueRootGuide)
+        } else {
+            CouiDialogAction(text = "重新检测", onClick = actions.onRetryRootDetect)
+        },
+        dismissAction = CouiDialogAction(text = "退出", onClick = actions.onExitRootGuide),
+        dark = dark,
+        title = "Root 权限检测",
+        message = if (state.rootOk) {
+            "已获取 Root 权限，可以继续使用防止烧屏"
+        } else {
+            "防止烧屏必须获得 Root 权限。请在 Root 管理器中允许防止烧屏获取权限，然后重新检测。"
+        },
         backdrop = backdrop,
         material = material,
     )

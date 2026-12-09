@@ -34,6 +34,13 @@ public final class AbApplication extends Application {
             ConfStore.init(this);
         } catch (Throwable ignored) {
         }
+        // v3.7.0：尽早绑定 LSPosed 官方 service（libxposed/service，API 102），
+        // 供首页用 getScope() 读已授权作用域、requestScope() 弹官方「作用域请求」确认。
+        // 回调是异步的，绑定失败/旧框架会静默降级到打开模块页的旧路径。
+        try {
+            LspServiceBridge.INSTANCE.init();
+        } catch (Throwable ignored) {
+        }
         // 旧版本（只写 /data/local/tmp）升级后没有应用内镜像，
         // 会导致 ConfigProvider 取不到配置、Hook 侧跑默认值。启动时后台补齐一次。
         try {

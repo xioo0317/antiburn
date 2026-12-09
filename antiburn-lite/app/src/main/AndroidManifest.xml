@@ -2,11 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 枚举已安装应用（白名单选择界面）：Android 11+ 包可见性需要此权限，
-         HyperOS 上表现为"获取应用列表"运行时授权弹窗。 -->
-    <uses-permission
-        android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
+    <!-- v3.7.0：移除 QUERY_ALL_PACKAGES（"访问所有应用列表"权限）。
+         作用域不再靠本 App 枚举全部应用推测，而是走 LSPosed 官方 libxposed/service：
+         XposedService.getScope() 读框架已授权作用域、requestScope() 弹官方确认。
+         白名单选择页用下方 <queries> 的 LAUNCHER intent 兜底可见包，足够列出目标 App。 -->
 
     <!-- v3.0.8 P2：接收开机广播，用于恢复配置镜像与给用户可操作提示。
          注意：这不等于「加了必自启」，国产 ROM 自启白名单仍需用户手动授权。 -->
@@ -162,8 +161,14 @@
           v2.6.8：快手 / B站 正式接入周期隐藏。
           v3.2.25：改用 libxposed（API 102）身份：模块声明在 resources/META-INF/xposed/，
           名字/描述取 application 的 label / description，不再有 xposedmodule / xposedscope。
+
+          v3.7.0：改动态作用域后，按 LSPosed 官方 wiki（Module-Scope）声明 xposedscope，
+          让推荐应用（SystemUI + 抖音/红果/快手/B站）在启用模块时默认勾选——照常注入。
+          这份清单来自模块自己声明，不读取本机应用列表；缺失项由 requestScope() 弹官方确认补勾。
         -->
-        
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
 
         <!-- v3.2.25 保命：常驻服务被系统回收后自己爬回来。
              45 秒快速刀 + 15 分钟兜底巡检（不精确闹钟，不申请精确闹钟权限），

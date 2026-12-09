@@ -938,6 +938,9 @@ private fun BurnInProtectApp() {
     var scopeGranted by remember { mutableStateOf(false) }
     var scopeMissing by remember { mutableStateOf("") }
     var scopeStatusLine by remember { mutableStateOf("正在检测作用域…") }
+    // v3.7.0：首次启动的 Root 权限引导检测弹窗（图二/图三）。
+    // 通过一次后写 root_guide_done 标记，之后即使取消 root 授权也不再弹。
+    var showRootGuide by remember { mutableStateOf(false) }
     // 尚未落盘的最新状态；Activity onStop 时用它补一次
     var pendingSave by remember { mutableStateOf<AbState?>(null) }
     // v2.7.4：配置还没加载完时用户点过的改动，按「增量」记录。
@@ -1195,6 +1198,12 @@ private fun BurnInProtectApp() {
         status = if (pair.second) "配置已读取 · root 已授权"
         else "配置已读取 · 未检测到 root（仍可保存到应用内配置）"
         loaded = true
+        // v3.7.0：首次启动弹 Root 检测引导；已通过过（root_guide_done）则永不再弹。
+        val guideDone = try {
+            context.getSharedPreferences("antiburn_app", Context.MODE_PRIVATE)
+                .getBoolean("root_guide_done", false)
+        } catch (_: Throwable) { false }
+        if (!guideDone) showRootGuide = true
         if (merged != pair.first) {
             pendingSave = merged
             commit(merged)
@@ -1278,12 +1287,29 @@ private fun BurnInProtectApp() {
 
     // ---- v3.6.2 推荐作用域卡片 / 右上角菜单动作（全部留在功能层，UI 只传枚举）----
 
-    /** 重跑一次只读作用域自检，回填卡片三态。probe 走 su，放到 IO 线程，不挡界面。 */
+    /**
+     * 重跑一次作用域自检，回填卡片三态。
+     * v3.7.0：优先用 LSPosed 官方 getScope()（框架渠道，不读本机应用列表）；
+     * 框架不支持/未绑定时回退到旧的数据库自检。两路都放到 IO 线程，不挡界面。
+     */
     suspend fun refreshScopeCard() {
         val card = withContext(Dispatchers.IO) {
             try {
-                LspScope.invalidateEnsure()
-                LspScope.scopeCardInfo(context, ConfStore.hasRoot(), BuildConfig.VERSION_NAME)
+                // 等一小会儿让 Application 里注册的 service 绑定回调到达
+                LspServiceBridge.awaitService(1200L)
+                val root = ConfStore.hasRoot()
+                // 官方渠道优先
+                val official = LspServiceBridge.currentScope()
+                val officialCard = LspScope.officialScopeCardInfo(
+                    context, official, root, BuildConfig.VERSION_NAME,
+                    LspServiceBridge.frameworkLabel()
+                )
+                if (officialCard != null) {
+                    officialCard
+                } else {
+                    LspScope.invalidateEnsure()
+                    LspScope.scopeCardInfo(context, root, BuildConfig.VERSION_NAME)
+                }
             } catch (t: Throwable) {
                 null
             }
@@ -1298,17 +1324,103 @@ private fun BurnInProtectApp() {
     // 启动时静默自检一次：勾齐则首页显示图二完成态，缺则显示图一警告态。
     LaunchedEffect(Unit) { refreshScopeCard() }
 
-    /** 图一"申请推荐作用域"：尝试打开 LSPosed 模块作用域设置，随后重新自检刷新卡片。 */
+    /** 把包名映射到应用组中文名，用于按组去重（与 LspScope.zhCard 同口径）。 */
+    fun groupNameOf(pkg: String): String = when {
+        pkg == "com.android.systemui" -> "系统界面"
+        pkg.contains("aweme") -> "抖音"
+        pkg.contains("phoenix.read") -> "红果短剧"
+        pkg.contains("gifmaker") || pkg.contains("kuaishou") -> "快手"
+        pkg.contains("bili") -> "哔哩哔哩"
+        else -> ""
+    }
+
+    /**
+     * 图一"申请推荐作用域"：走 LSPosed 官方作用域请求（requestScope），
+     * 让框架弹「作用域请求 / 允许·拒绝·不再询问」通知；用户同意后回调刷新卡片。
+     * 框架不支持（非 API 102 / service 未绑定）时回退打开 LSPosed 模块作用域页。
+     */
     fun applyScope() {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                setClassName("org.lsposed.manager", "org.lsposed.manager.ui.activity.AppHelperActivity")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } catch (t: Throwable) {
-            Hints.show(context, "请在 LSPosed → 模块 → 抗烧屏 → 作用域 勾选系统界面与四个视频 App，然后重启作用域")
+        scope.launch {
+            val official = withContext(Dispatchers.IO) { LspServiceBridge.awaitService(1200L) }
+            if (official != null) {
+                // 从声明的 scope.list 里挑出「未授权应用组」的代表包名，逐个请求。
+                val granted = withContext(Dispatchers.IO) { LspServiceBridge.currentScope() } ?: emptyList()
+                val missingPkgs = withContext(Dispatchers.IO) {
+                    val grantedNames = granted.mapNotNull { groupNameOf(it) }.toSet()
+                    LspScope.declaredScope(context)
+                        .filter { groupNameOf(it) !in grantedNames }
+                        // 每组只取一个代表包，避免一次弹十几条请求
+                        .distinctBy { groupNameOf(it) }
+                }
+                if (missingPkgs.isNotEmpty()) {
+                    val submitted = LspServiceBridge.requestScope(
+                        missingPkgs,
+                        onApproved = { approved ->
+                            Hints.show(context, "已允许 ${approved.size} 个作用域，正在刷新…")
+                            scope.launch {
+                                delay(600L)
+                                refreshScopeCard()
+                            }
+                        },
+                        onFailed = { msg ->
+                            Hints.show(context, "作用域请求未通过：$msg，可在 LSPosed 里手动勾选")
+                            scope.launch { refreshScopeCard() }
+                        },
+                    )
+                    if (submitted) {
+                        Hints.show(context, "已向 LSPosed 发起作用域请求，请在通知里点「允许」")
+                        return@launch
+                    }
+                } else {
+                    Hints.show(context, "推荐作用域已全部授权")
+                    return@launch
+                }
+            }
+            // 回退：官方 API 不可用，打开 LSPosed 模块作用域页手动勾选
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                    setClassName("org.lsposed.manager", "org.lsposed.manager.ui.activity.AppHelperActivity")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            } catch (t: Throwable) {
+                Hints.show(context, "请在 LSPosed → 模块 → 防止烧屏 → 作用域 勾选系统界面与四个视频 App")
+            }
+            refreshScopeCard()
         }
-        scope.launch { refreshScopeCard() }
+    }
+
+    // ---- v3.7.0 首次 Root 检测引导弹窗动作（图二/图三）----
+
+    /** 记录引导已通过，之后永不再弹。 */
+    fun markRootGuideDone() {
+        try {
+            context.getSharedPreferences("antiburn_app", Context.MODE_PRIVATE)
+                .edit().putBoolean("root_guide_done", true).apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 图二「重新检测」：重跑一次 hasRoot()，刷新 rootOk。 */
+    fun retryRootDetect() {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { ConfStore.hasRoot() }
+            rootOk = ok
+            status = if (ok) "已获取 Root 权限，可以继续使用防止烧屏"
+            else "尚未获取 Root 权限，请在 Root 管理器中允许防止烧屏"
+        }
+    }
+
+    /** 图三「继续」：写通过标记并关闭引导。 */
+    fun continueFromRootGuide() {
+        markRootGuideDone()
+        showRootGuide = false
+    }
+
+    /** 图二/图三「退出」：也写标记（避免每次启动都弹），然后结束 Activity。 */
+    fun exitFromRootGuide() {
+        markRootGuideDone()
+        showRootGuide = false
+        (context as? Activity)?.finish()
     }
 
     /** 右上角菜单统一分发：su / 重启 / 恢复默认 / 卸载 都在这里，UI 不碰这些。 */
@@ -1373,6 +1485,7 @@ private fun BurnInProtectApp() {
             scopeGranted = scopeGranted,
             scopeMissing = scopeMissing,
             scopeStatusLine = scopeStatusLine,
+            showRootGuide = showRootGuide,
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,
@@ -1406,6 +1519,9 @@ private fun BurnInProtectApp() {
             },
             onApplyScope = { applyScope() },
             onScopeMenuAction = { onScopeMenu(it) },
+            onRetryRootDetect = { retryRootDetect() },
+            onContinueRootGuide = { continueFromRootGuide() },
+            onExitRootGuide = { exitFromRootGuide() },
         ),
     )
 }

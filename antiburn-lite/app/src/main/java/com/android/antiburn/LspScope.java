@@ -889,6 +889,87 @@ final class LspScope {
     }
 
     /**
+     * v3.7.0：从 APK 读 META-INF/xposed/scope.list 声明的推荐作用域包名。
+     * 这是模块自己声明的清单，读取它不需要任何「访问应用列表」权限。
+     */
+    public static java.util.List<String> declaredScope(Context ctx) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (ctx == null) return out;
+        try {
+            java.io.File apk = new java.io.File(ctx.getApplicationInfo().sourceDir);
+            java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apk);
+            try {
+                java.util.zip.ZipEntry e = zip.getEntry("META-INF/xposed/scope.list");
+                if (e == null) return out;
+                java.io.BufferedReader br = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(zip.getInputStream(e), "UTF-8"));
+                try {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        String p = line.trim();
+                        if (!p.isEmpty()) out.add(p);
+                    }
+                } finally {
+                    br.close();
+                }
+            } finally {
+                zip.close();
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /**
+     * v3.7.0：用 LSPosed 官方 getScope() 的结果算「推荐作用域」卡片三态。
+     *
+     * <p>已授权作用域来自框架（{@code officialScope}），推荐清单来自模块声明的 scope.list，
+     * 两者都是官方渠道，全程不读取本机已安装应用列表、不需要 QUERY_ALL_PACKAGES。
+     * 目标 App 按应用组判定：抖音主包/渠道包任一被勾选即视为「抖音」已生效。</p>
+     *
+     * <p>返回 {@code {是否勾齐(1/0), 缺失应用中文名(顿号分隔), 连接状态行}}；
+     * 当 {@code officialScope == null}（框架不支持 / service 未绑定）时返回 null，
+     * 调用方据此回退到旧的数据库自检路径。</p>
+     */
+    public static String[] officialScopeCardInfo(
+            Context ctx,
+            java.util.List<String> officialScope,
+            boolean rootOk,
+            String version,
+            String frameworkLabel) {
+        if (officialScope == null) return null;
+        java.util.Set<String> granted = new java.util.LinkedHashSet<>();
+        for (String s : officialScope) {
+            if (s != null && !s.trim().isEmpty()) granted.add(s.trim());
+        }
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        for (String p : declaredScope(ctx)) {
+            String n = zhCard(p);
+            if (n != null) names.add(n);
+        }
+        boolean allGranted = true;
+        StringBuilder miss = new StringBuilder();
+        for (String name : names) {
+            boolean hit = false;
+            for (String g : granted) {
+                if (name.equals(zhCard(g))) { hit = true; break; }
+            }
+            if (!hit) {
+                allGranted = false;
+                if (miss.length() > 0) miss.append('、');
+                miss.append(name);
+            }
+        }
+        if (miss.length() == 0) miss.append("推荐作用域已全部授权");
+        String status = (allGranted ? "LSPosed 已连接" : "LSPosed 待勾选")
+                + " · v" + version
+                + " · " + (rootOk ? "Root 权限" : "未授权 Root")
+                + " · " + (frameworkLabel != null && !frameworkLabel.isEmpty()
+                        ? frameworkLabel : rootImpl());
+        return new String[]{allGranted ? "1" : "0", miss.toString(), status};
+    }
+
+    /**
      * v3.6.2：首页「推荐作用域」卡片的只读摘要。内部 probe 会跑 su，务必在 IO 线程调用。
      * 返回 {@code {是否勾齐(1/0), 缺失应用中文名(顿号分隔), 连接状态行}}，
      * 供功能层填进 AbUiState；UI 层不直接碰 root / 数据库。

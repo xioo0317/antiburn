@@ -35,6 +35,8 @@ data class AbUiState(
     val scopeMissing: String = "",
     /** 图二完成态卡片副标题：LSPosed 已连接 · vX · Root 权限 · KernelSU */
     val scopeStatusLine: String = "",
+    /** v3.7.0：首次启动 Root 检测引导弹窗是否显示（通过后永久不再弹） */
+    val showRootGuide: Boolean = false,
 )
 
 /**
@@ -71,6 +73,13 @@ data class AbUiActions(
     val onApplyScope: () -> Unit,
     /** 右上角菜单统一分发：UI 只传枚举，功能层按动作执行 su / 重启 / 卸载 */
     val onScopeMenuAction: (AbScopeMenuAction) -> Unit,
+    // ---- v3.7.0 首次 Root 检测引导弹窗 ----
+    /** 图二「重新检测」：重跑 root 检测 */
+    val onRetryRootDetect: () -> Unit,
+    /** 图三「继续」：通过引导，永久不再弹 */
+    val onContinueRootGuide: () -> Unit,
+    /** 「退出」：关闭引导并退出应用 */
+    val onExitRootGuide: () -> Unit,
 )
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */

@@ -1,4 +1,8 @@
 minApiVersion=102
 targetApiVersion=102
-staticScope=true
+# v3.7.0：从静态作用域改为动态作用域。
+# 静态作用域下框架静默注入 scope.list 全部包、管理器无可勾选项，无法弹「作用域请求」；
+# 改为动态后，AndroidManifest 的 xposedscope 元数据让推荐应用默认勾选（照常注入），
+# 用户可在 LSPosed 管理器里改勾选，模块用 requestScope() 弹官方确认补勾缺失项。
+staticScope=false
 autoHotReload=true
