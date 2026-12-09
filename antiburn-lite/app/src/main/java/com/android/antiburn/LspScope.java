@@ -887,4 +887,61 @@ final class LspScope {
             return "";
         }
     }
+
+    /**
+     * v3.6.2：首页「推荐作用域」卡片的只读摘要。内部 probe 会跑 su，务必在 IO 线程调用。
+     * 返回 {@code {是否勾齐(1/0), 缺失应用中文名(顿号分隔), 连接状态行}}，
+     * 供功能层填进 AbUiState；UI 层不直接碰 root / 数据库。
+     */
+    public static String[] scopeCardInfo(Context ctx, boolean rootOk, String version) {
+        Report r;
+        try {
+            // 启动自检已经跑过 ensure() 并缓存 lastReport；这里复用缓存，避免重复 probe 的多次 su。
+            ensure(ctx);
+            r = lastReport;
+            if (r == null) r = probe(ctx);
+        } catch (Throwable t) {
+            r = null;
+        }
+        boolean granted = r != null && r.ok() && r.missing.isEmpty();
+        StringBuilder miss = new StringBuilder();
+        if (r != null) {
+            java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();
+            for (String p : r.missing) {
+                String n = zhCard(p);
+                if (n != null && shown.add(n)) {
+                    if (miss.length() > 0) miss.append('、');
+                    miss.append(n);
+                }
+            }
+        }
+        if (miss.length() == 0) miss.append("推荐作用域未就绪，请在 LSPosed 里勾选本模块");
+        String status = (granted ? "LSPosed 已连接" : "LSPosed 待勾选")
+                + " · v" + version
+                + " · " + (rootOk ? "Root 权限" : "未授权 Root")
+                + " · " + rootImpl();
+        return new String[]{granted ? "1" : "0", miss.toString(), status};
+    }
+
+    /** 卡片副标题用的中文名：系统界面单独点名，视频 App 走 VideoApps，渠道包不逐个铺开。 */
+    private static String zhCard(String p) {
+        if ("com.android.systemui".equals(p)) return "系统界面";
+        switch (VideoApps.of(p)) {
+            case DOUYIN: return "抖音";
+            case DRAMA: return "红果短剧";
+            case KUAISHOU: return "快手";
+            case BILIBILI: return "哔哩哔哩";
+            default: return null;
+        }
+    }
+
+    /** 探测 root 实现（KernelSU / APatch / Magisk），探测不到时给中性名。 */
+    private static String rootImpl() {
+        String o = ConfStore.execSuCapture(
+                "if [ -e /data/adb/ksud ] || [ -e /data/adb/ksu ]; then echo KernelSU; "
+                        + "elif [ -e /data/adb/apd ] || [ -e /data/adb/ap ]; then echo APatch; "
+                        + "elif command -v magisk >/dev/null 2>&1 || [ -e /data/adb/magisk ]; then echo Magisk; "
+                        + "else echo Root; fi");
+        return (o == null || o.trim().isEmpty()) ? "Root" : o.trim();
+    }
 }

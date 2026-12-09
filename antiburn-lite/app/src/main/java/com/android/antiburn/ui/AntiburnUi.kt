@@ -42,6 +42,9 @@ import com.itos.coui.layout.Divider
 import com.itos.coui.layout.Group
 import com.itos.coui.layout.Item
 import com.itos.coui.layout.Scaffold
+import com.itos.coui.menu.CouiMenuDefaults
+import com.itos.coui.menu.CouiMenuItem
+import com.itos.coui.menu.Menu
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.menu.rememberCouiWindowBackdrop
 import com.itos.coui.navigation.CouiNavigationItem
@@ -73,6 +76,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.DpOffset
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.floatingactionbutton.CouiFabDefaults
 import com.itos.coui.floatingactionbutton.Fab
@@ -171,6 +175,10 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
                             LiquidBackButton(dark = dark, colors = colors) { page = null }
                         }
                     },
+                    actions = {
+                        // 参考图右上角圆形按钮：点开 COUI Menu 下拉，集中放作用域/重启类高危操作。
+                        ScopeOverflowMenu(actions, dark, colors)
+                    },
                     scrollBehavior = behavior,
                     dark = dark,
                     colors = CouiTopAppBarDefaults.colors(dark = dark),
@@ -230,6 +238,129 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
     }
 }
 
+// ---------------------------------------------------------------- 推荐作用域卡片 / 右上角菜单
+
+/**
+ * 首页作用域卡片，两种形态：
+ * - 未勾齐（图一）：橙色警告三角 + "缺少推荐作用域" + 缺失应用名，分割线后是"申请推荐作用域 >"入口。
+ * - 已勾齐（图二）：变成普通单行 Item，副标题显示 "LSPosed 已连接 · vX · Root 权限 · KernelSU"。
+ * 状态全部来自 [AbUiState]，点击交给 [AbUiActions]，本函数不跑 su、不读配置。
+ */
+@Composable
+private fun ScopeCard(
+    state: AbUiState,
+    actions: AbUiActions,
+    colors: CouiPageColors,
+) {
+    if (state.scopeGranted) {
+        Group(colors = colors) {
+            Item(
+                onClick = actions.onApplyScope,
+                title = { CouiText(text = "申请推荐作用域", kind = CouiTextKind.ItemTitle, color = colors.title) },
+                summary = {
+                    CouiText(
+                        text = state.scopeStatusLine,
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+                trailing = {
+                    Icon(AbIcons.Chevron, contentDescription = null, tint = colors.summary, modifier = Modifier.size(20.dp))
+                },
+            )
+        }
+    } else {
+        Group(colors = colors) {
+            Item(
+                icon = {
+                    Icon(
+                        AbIcons.Warning,
+                        contentDescription = "警告",
+                        tint = Color(0xFFE8892B),
+                        modifier = Modifier.size(28.dp),
+                    )
+                },
+                title = { CouiText(text = "缺少推荐作用域", kind = CouiTextKind.ItemTitle, color = colors.title) },
+                summary = {
+                    CouiText(
+                        text = state.scopeMissing.ifEmpty { "正在检测缺失的作用域…" },
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+            )
+            Divider()
+            Item(
+                onClick = actions.onApplyScope,
+                title = { CouiText(text = "申请推荐作用域", kind = CouiTextKind.ItemTitle, color = colors.title) },
+                trailing = {
+                    Icon(AbIcons.Chevron, contentDescription = null, tint = colors.summary, modifier = Modifier.size(20.dp))
+                },
+            )
+        }
+    }
+}
+
+/**
+ * 右上角圆形按钮 + COUI Menu 下拉（图三）。菜单项文字色按参考图还原：
+ * 普通项是危险操作(红)，最后"清理并卸载"用 selected 取主色(绿)。
+ * Menu 常驻组合、expanded 控制显隐；窗口背景源由根部 ProvideCouiMenuBackdrop 提供。
+ */
+@Composable
+private fun ScopeOverflowMenu(
+    actions: AbUiActions,
+    dark: Boolean,
+    colors: CouiPageColors,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val items = remember {
+        listOf(
+            CouiMenuItem(AbScopeMenuAction.RESTART_SCOPE_AND_INJECT, "重启作用域", icon = AbIcons.Refresh),
+            CouiMenuItem(AbScopeMenuAction.SOFT_REBOOT, "软重启", icon = AbIcons.Restore),
+            CouiMenuItem(AbScopeMenuAction.REBOOT_DEVICE, "重启设备", icon = AbIcons.Power),
+            CouiMenuItem(AbScopeMenuAction.RESET_DEFAULTS, "恢复全部默认设置", icon = AbIcons.Restore),
+            CouiMenuItem(AbScopeMenuAction.UNINSTALL, "清理并卸载", icon = AbIcons.Delete, selected = true),
+        )
+    }
+    // 危险操作整体红字；selected 项(卸载)用绿色主色做区分，贴近参考图。
+    val menuStyle = CouiMenuDefaults.style(dark = dark).let { base ->
+        base.copy(
+            colors = base.colors.copy(
+                primary = Color(0xFF2E9E63),
+                onSurface = if (dark) Color(0xFFF08A82) else Color(0xFFC5342B),
+                onSurfaceVariant = if (dark) Color(0xFFF08A82) else Color(0xFFC5342B),
+            )
+        )
+    }
+    // overlays.md「按钮菜单」范式：Box 只包单个按钮，Menu 并列，省略 anchor。
+    Box {
+        if (Build.VERSION.SDK_INT >= 34) {
+            TopAppBarButton(
+                onClick = { expanded = true },
+                style = CouiTopAppBarButtonDefaults.style(dark = dark),
+                themeTint = CouiTheme.materialTintFor(dark),
+            ) {
+                Icon(AbIcons.More, contentDescription = "作用域操作", tint = colors.title, modifier = Modifier.size(22.dp))
+            }
+        } else {
+            IconButton(onClick = { expanded = true }) {
+                Icon(AbIcons.More, contentDescription = "作用域操作", tint = colors.title)
+            }
+        }
+        Menu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            items = items,
+            onItemClick = { item ->
+                expanded = false
+                actions.onScopeMenuAction(item.value)
+            },
+            style = menuStyle,
+            offset = DpOffset(0.dp, 4.dp),
+        )
+    }
+}
+
 // ---------------------------------------------------------------- 首页
 
 @Composable
@@ -242,6 +373,9 @@ private fun AbHomePage(
     openChoice: (String) -> Unit,
 ) {
     val c = state.config
+
+    // 借鉴参考应用的"推荐作用域"卡片：缺作用域时橙色警告(图一)，勾齐后变完成态(图二)。
+    ScopeCard(state, actions, colors)
 
     Group(
         title = "总开关",

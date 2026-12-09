@@ -112,6 +112,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.android.antiburn.ui.AbScopeMenuAction
 import com.android.antiburn.ui.AbUiActions
 import com.android.antiburn.ui.AbUiState
 import com.android.antiburn.ui.AntiburnUi
@@ -933,6 +934,10 @@ private fun BurnInProtectApp() {
     var showUploadConsent by remember { mutableStateOf(false) }
     // v3.4.21：启动时静默查一次正式版更新，只有远端更新才弹；网络失败不提示。
     var updateInfo by remember { mutableStateOf<UpdateChecker.Info?>(null) }
+    // v3.6.2：推荐作用域卡片（LspScope 只读自检驱动）。UI 只显示，不跑 su / 不读数据库。
+    var scopeGranted by remember { mutableStateOf(false) }
+    var scopeMissing by remember { mutableStateOf("") }
+    var scopeStatusLine by remember { mutableStateOf("正在检测作用域…") }
     // 尚未落盘的最新状态；Activity onStop 时用它补一次
     var pendingSave by remember { mutableStateOf<AbState?>(null) }
     // v2.7.4：配置还没加载完时用户点过的改动，按「增量」记录。
@@ -1271,6 +1276,86 @@ private fun BurnInProtectApp() {
         }
     }
 
+    // ---- v3.6.2 推荐作用域卡片 / 右上角菜单动作（全部留在功能层，UI 只传枚举）----
+
+    /** 重跑一次只读作用域自检，回填卡片三态。probe 走 su，放到 IO 线程，不挡界面。 */
+    suspend fun refreshScopeCard() {
+        val card = withContext(Dispatchers.IO) {
+            try {
+                LspScope.invalidateEnsure()
+                LspScope.scopeCardInfo(context, ConfStore.hasRoot(), BuildConfig.VERSION_NAME)
+            } catch (t: Throwable) {
+                null
+            }
+        }
+        if (card != null) {
+            scopeGranted = card[0] == "1"
+            scopeMissing = card[1]
+            scopeStatusLine = card[2]
+        }
+    }
+
+    // 启动时静默自检一次：勾齐则首页显示图二完成态，缺则显示图一警告态。
+    LaunchedEffect(Unit) { refreshScopeCard() }
+
+    /** 图一"申请推荐作用域"：尝试打开 LSPosed 模块作用域设置，随后重新自检刷新卡片。 */
+    fun applyScope() {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setClassName("org.lsposed.manager", "org.lsposed.manager.ui.activity.AppHelperActivity")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } catch (t: Throwable) {
+            Hints.show(context, "请在 LSPosed → 模块 → 抗烧屏 → 作用域 勾选系统界面与四个视频 App，然后重启作用域")
+        }
+        scope.launch { refreshScopeCard() }
+    }
+
+    /** 右上角菜单统一分发：su / 重启 / 恢复默认 / 卸载 都在这里，UI 不碰这些。 */
+    fun onScopeMenu(a: AbScopeMenuAction) {
+        when (a) {
+            AbScopeMenuAction.RESTART_SCOPE_AND_INJECT -> {
+                // "重启作用域 + 顺带注入"：全开四个 App 区域开关 → 重启 SystemUI（LSPosed 重新注入）
+                // → 强停目标 App，下次打开会被 LSPosed 重新注入 → 刷新作用域卡片。
+                onEnableAll()
+                restartSystemUi()
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val pkgs = listOf(
+                            "com.ss.android.ugc.aweme", "com.phoenix.read",
+                            "com.smile.gifmaker", "tv.danmaku.bili",
+                        )
+                        ConfStore.execSu(pkgs.joinToString(" ; ") { "am force-stop $it" })
+                    }
+                    refreshScopeCard()
+                    Hints.show(context, "已重启作用域并顺带重新注入，重新打开目标 App 即生效")
+                }
+            }
+            AbScopeMenuAction.SOFT_REBOOT -> scope.launch {
+                val ok = withContext(Dispatchers.IO) { ConfStore.execSu("setprop ctl.restart zygote") }
+                Hints.show(context, if (ok) "正在软重启…" else "软重启失败：需要 Root 权限")
+            }
+            AbScopeMenuAction.REBOOT_DEVICE -> scope.launch {
+                val ok = withContext(Dispatchers.IO) { ConfStore.execSu("reboot") }
+                if (!ok) Hints.show(context, "重启失败：需要 Root 权限")
+            }
+            AbScopeMenuAction.RESET_DEFAULTS -> {
+                onStateChange { AbState() }
+                Hints.show(context, "已恢复全部默认设置")
+            }
+            AbScopeMenuAction.UNINSTALL -> {
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_DELETE, Uri.parse("package:" + context.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (t: Throwable) {
+                    Hints.show(context, "无法打开卸载界面")
+                }
+            }
+        }
+    }
+
     // ===================== UI / 功能分离边界 =====================
     // 本文件到此为止只有业务状态与动作，不含任何界面渲染。
     // 界面全部在 ui/ 包用 COUI-Kit 实现；以后大改 UI 只改 ui/ 包即可，
@@ -1285,6 +1370,9 @@ private fun BurnInProtectApp() {
             loaded = loaded,
             showUploadConsent = showUploadConsent,
             updateVersion = updateInfo?.versionName,
+            scopeGranted = scopeGranted,
+            scopeMissing = scopeMissing,
+            scopeStatusLine = scopeStatusLine,
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,
@@ -1316,6 +1404,8 @@ private fun BurnInProtectApp() {
                 updateInfo?.let { UpdateChecker.snooze(context, it.versionCode) }
                 updateInfo = null
             },
+            onApplyScope = { applyScope() },
+            onScopeMenuAction = { onScopeMenu(it) },
         ),
     )
 }

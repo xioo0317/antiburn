@@ -28,7 +28,28 @@ data class AbUiState(
     val loaded: Boolean,
     val showUploadConsent: Boolean,
     val updateVersion: String?,
+    // ---- v3.6.2 推荐作用域卡片（由 LspScope 只读自检驱动，UI 不碰 root / 数据库）----
+    /** 作用域是否已勾齐：true=图二完成态，false=图一"缺少推荐作用域"警告态 */
+    val scopeGranted: Boolean = false,
+    /** 图一警告卡片副标题：缺失的作用域中文名，顿号分隔 */
+    val scopeMissing: String = "",
+    /** 图二完成态卡片副标题：LSPosed 已连接 · vX · Root 权限 · KernelSU */
+    val scopeStatusLine: String = "",
 )
+
+/**
+ * 右上角"作用域菜单"的动作。参考应用（同为 COUI-Kit）把高危操作集中在一个下拉菜单里，
+ * 这里照搬：重启作用域是主项，点它顺带重新注入；其余为软重启 / 重启设备 / 恢复默认 / 卸载。
+ * UI 只把枚举交给功能层，具体 su 命令、重启、卸载全在功能层，不混写。
+ */
+enum class AbScopeMenuAction {
+    /** 重启作用域，并顺带强制停止目标 App 让 LSPosed 重新注入 */
+    RESTART_SCOPE_AND_INJECT,
+    SOFT_REBOOT,
+    REBOOT_DEVICE,
+    RESET_DEFAULTS,
+    UNINSTALL,
+}
 
 data class AbUiActions(
     /** 统一的配置更新入口：传入 (旧状态) -> 新状态，避免连点互相覆盖 */
@@ -45,6 +66,11 @@ data class AbUiActions(
     val onUpdateGithub: () -> Unit,
     val onUpdateCloud: () -> Unit,
     val onUpdateLater: () -> Unit,
+    // ---- v3.6.2 作用域卡片 / 右上角菜单 ----
+    /** 图一卡片"申请推荐作用域"：打开 LSPosed 作用域设置 + 重新自检 */
+    val onApplyScope: () -> Unit,
+    /** 右上角菜单统一分发：UI 只传枚举，功能层按动作执行 su / 重启 / 卸载 */
+    val onScopeMenuAction: (AbScopeMenuAction) -> Unit,
 )
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */
@@ -243,6 +269,16 @@ internal object AbIcons {
     val Back: ImageVector by lazy { build("back", PATH_BACK) }
     val Check: ImageVector by lazy { build("check", PATH_CHECK) }
     val Chevron: ImageVector by lazy { build("chevron", PATH_CHEVRON) }
+    /** 作用域卡片橙色警告三角（图一） */
+    val Warning: ImageVector by lazy { build("warning", PATH_WARNING) }
+    /** 右上角作用域菜单触发按钮：三个点竖排 more */
+    val More: ImageVector by lazy { build("more", PATH_MORE) }
+    /** 菜单项图标：重启 / 电源 / 还原 / 删除 / 作用域 */
+    val Refresh: ImageVector by lazy { build("refresh", PATH_REFRESH) }
+    val Power: ImageVector by lazy { build("power", PATH_POWER) }
+    val Restore: ImageVector by lazy { build("restore", PATH_RESTORE) }
+    val Delete: ImageVector by lazy { build("delete", PATH_DELETE) }
+    val Layers: ImageVector by lazy { build("layers", PATH_LAYERS) }
 
     private fun build(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
@@ -263,3 +299,10 @@ private const val PATH_ABOUT = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 
 private const val PATH_BACK = "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z"
 private const val PATH_CHECK = "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z"
 private const val PATH_CHEVRON = "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z"
+private const val PATH_WARNING = "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2L11,9h2v5z"
+private const val PATH_MORE = "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z"
+private const val PATH_REFRESH = "M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"
+private const val PATH_POWER = "M16.01,7L16,3h-2v4h-4V3H8v4.01C5.79,7.91 4.51,10.14 5.05,12.42l0.72,3.03C6.36,17.86 8.36,20 12,20s5.64,-2.14 6.23,-4.55l0.72,-3.03C19.49,10.14 18.21,7.91 16.01,7zM12,18c-2.92,0 -4.49,-1.35 -4.82,-2.95l-0.72,-3.03C6.19,10.35 7.57,9 9.5,9h5c1.93,0 3.31,1.35 3.04,3.02l-0.72,3.03C16.49,16.65 14.92,18 12,18z"
+private const val PATH_RESTORE = "M13,3c-4.97,0 -9,4.03 -9,9H1l3.89,3.89 0.07,0.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9zM12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08V8H12z"
+private const val PATH_DELETE = "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z"
+private const val PATH_LAYERS = "M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27 -7.38,5.74zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16z"
