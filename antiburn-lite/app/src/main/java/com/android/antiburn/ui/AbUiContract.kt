@@ -84,6 +84,8 @@ data class AbUiActions(
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */
 internal object AbPage {
+    /** v3.7.2：关于页，从首页卡片入口进入的二级页（图二样式） */
+    const val ABOUT = "about"
     const val ENGINE = "engine"
     const val CYCLE = "cycle"
     const val LIST = "list"
@@ -102,6 +104,7 @@ internal object AbPage {
 }
 
 internal fun pageTitle(page: String): String = when (page) {
+    AbPage.ABOUT -> "关于"
     AbPage.ENGINE -> "运行引擎与适配"
     AbPage.CYCLE -> "运行周期"
     AbPage.LIST -> "生效名单"
@@ -288,6 +291,8 @@ internal object AbIcons {
     val Restore: ImageVector by lazy { build("restore", PATH_RESTORE) }
     val Delete: ImageVector by lazy { build("delete", PATH_DELETE) }
     val Layers: ImageVector by lazy { build("layers", PATH_LAYERS) }
+    /** v3.7.2：底部导航「设置」tab（齿轮） */
+    val Settings: ImageVector by lazy { build("settings", PATH_SETTINGS) }
 
     private fun build(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
@@ -315,3 +320,4 @@ private const val PATH_POWER = "M16.01,7L16,3h-2v4h-4V3H8v4.01C5.79,7.91 4.51,10
 private const val PATH_RESTORE = "M13,3c-4.97,0 -9,4.03 -9,9H1l3.89,3.89 0.07,0.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9zM12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08V8H12z"
 private const val PATH_DELETE = "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z"
 private const val PATH_LAYERS = "M11.99,18.54l-7.37,-5.73L3,14.07l9,7 9,-7 -1.63,-1.27 -7.38,5.74zM12,16l7.36,-5.73L21,9l-9,-7 -9,7 1.63,1.27L12,16z"
+private const val PATH_SETTINGS = "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94s-0.02,-0.64 -0.06,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.39 0.12,-0.59l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.73,8.87c-0.11,0.2 -0.06,0.45 0.12,0.59l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.06,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.39 -0.12,0.59l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.43,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.11,-0.2 0.06,-0.45 -0.12,-0.59l-2.03,-1.58zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6 3.6,1.62 3.6,3.6 -1.62,3.6 -3.6,3.6z"

@@ -30,6 +30,9 @@
         </intent>
         <!-- Shizuku：Android 11+ 不声明就查不到这个包，运行方式卡片会一直显示「未安装」 -->
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- LSPosed 管理器：读它的真实版本显示到作用域卡片（v3.7.2，替代框架 API 版本） -->
+        <package android:name="org.lsposed.manager" />
+        <package android:name="org.lsposed.manager.debug" />
     </queries>
 
     <application

@@ -2,6 +2,7 @@ package com.android.antiburn.ui
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +58,9 @@ import com.itos.coui.text.Text as CouiText
 import com.itos.coui.textfield.TextField
 import com.itos.coui.theme.LocalCouiDarkTheme
 import com.itos.coui.topappbar.TopAppBar
+import com.android.antiburn.BuildConfig
 import com.android.antiburn.HintBar
+import com.android.antiburn.R
 import com.android.antiburn.UiPalette
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -67,6 +70,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clip
@@ -74,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.DpOffset
@@ -129,14 +134,16 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
         listOf(
             CouiNavigationItem("首页", AbIcons.Home),
             CouiNavigationItem("功能", AbIcons.Feature),
-            CouiNavigationItem("关于", AbIcons.About),
+            // v3.7.2：原「关于」tab 改为「设置」，承载原首页的全部设置项。
+            // 新的「关于」页从首页卡片按钮进入（二级页）。
+            CouiNavigationItem("设置", AbIcons.Settings),
         )
     }
     val title = if (page == null) {
         when (tab) {
-            0 -> "防止烧屏"
+            0 -> "首页"
             1 -> "功能"
-            else -> "关于"
+            else -> "设置"
         }
     } else {
         pageTitle(page!!)
@@ -216,12 +223,13 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
             ) {
                 if (page == null) {
                     when (tab) {
-                        0 -> AbHomePage(state, actions, dark, colors, { page = it }, { choice = it })
+                        0 -> AbHomePage(state, actions, colors, { page = it })
                         1 -> AbFeaturesPage(state, actions, dark, colors) { page = it }
-                        else -> AbAboutPage(actions, colors) { page = it }
+                        // v3.7.2：第三个 tab 由「关于」改「设置」，承载原首页全部设置项。
+                        else -> AbSettingsPage(state, actions, dark, colors, { page = it }, { choice = it })
                     }
                 } else {
-                    AbSubPage(page!!, state, actions, dark, colors) { choice = it }
+                    AbSubPage(page!!, state, actions, dark, colors, { choice = it }, { page = it })
                 }
             }
         }
@@ -367,19 +375,12 @@ private fun ScopeOverflowMenu(
 private fun AbHomePage(
     state: AbUiState,
     actions: AbUiActions,
-    dark: Boolean,
     colors: CouiPageColors,
     openPage: (String) -> Unit,
-    openChoice: (String) -> Unit,
 ) {
-    val c = state.config
-
-    // v3.7.0：运行状态卡片调到最上面，缺少推荐作用域卡片紧随其下。
-    Group(
-        title = "运行状态",
-        colors = colors,
-        footer = if (state.rootOk) "root 已授权，改动会写入系统配置。" else "未检测到 root：仍可保存到应用内配置。",
-    ) {
+    // v3.7.2：首页只保留运行状态、作用域卡片、操作按钮与「关于」入口。
+    // 分组小字（title / footer）按用户要求全部去除，后续按需再加；总开关移到功能页，设置移到设置页。
+    Group(colors = colors) {
         Item(title = { CouiText(text = state.status, kind = CouiTextKind.ItemTitle, color = colors.title) })
         Divider()
         Item(
@@ -387,7 +388,6 @@ private fun AbHomePage(
             summary = {
                 CouiText(
                     text = when {
-                        state.restarting -> "正在重启系统界面…"
                         state.saving -> "正在写入配置…"
                         else -> "空闲 · 改动自动保存"
                     },
@@ -401,69 +401,25 @@ private fun AbHomePage(
     // 借鉴参考应用的"推荐作用域"卡片：缺作用域时橙色警告(图一)，勾齐后变完成态(图二)。
     ScopeCard(state, actions, colors)
 
-    Group(
-        title = "总开关",
-        colors = colors,
-        footer = if (state.loaded) "改动会自动落盘，无需手动点保存。" else "正在读取配置…",
-    ) {
+    ActionButtons(actions)
+
+    // v3.7.2：关于入口从底部导航挪到首页卡片按钮。
+    Group(colors = colors) {
         Item(
-            onClick = { actions.onConfigChange { s -> s.copy(enableStatus = !s.enableStatus) } },
-            title = { CouiText(text = "防烧屏总开关", kind = CouiTextKind.ItemTitle, color = colors.title) },
-            summary = {
-                CouiText(
-                    text = if (c.enableStatus) "已开启：按周期隐藏状态栏 / 导航栏" else "已关闭：所有保护暂停",
-                    kind = CouiTextKind.ItemSummary,
-                    color = colors.summary,
-                )
-            },
-            trailing = { Switch(checked = c.enableStatus, onCheckedChange = null, dark = dark) },
+            onClick = { openPage(AbPage.ABOUT) },
+            title = { CouiText(text = "关于", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
         )
-    }
-
-    ActionButtons(state, actions)
-
-    Group(title = "运行方式", colors = colors) {
-        ChoiceRow("运行引擎", engineLabel(c.engine), colors) { openChoice("engine") }
-        Divider()
-        ChoiceRow("界面适配方案", uiStyleLabel(c.uiStyle), colors) { openChoice("uiStyle") }
-        Divider()
-        ChoiceRow("生效名单模式", listModeLabel(c.listMode), colors) { openChoice("listMode") }
-        Divider()
-        ChoiceRow("运行周期", "${c.hideSec}s 隐藏 / ${c.showSec}s 显示", colors) { openPage(AbPage.CYCLE) }
-    }
-
-    Group(title = "设置入口", colors = colors) {
-        val entries = listOf(
-            AbPage.STATUS to "状态栏与导航栏",
-            AbPage.GENERAL to "通用辅助",
-            AbPage.LIST to "生效名单",
-            AbPage.INJECT to "注入状态与一键全开",
-            AbPage.ALL to "全部设置",
-        )
-        entries.forEachIndexed { i, (key, label) ->
-            if (i > 0) Divider()
-            Item(
-                onClick = { openPage(key) },
-                title = { CouiText(text = label, kind = CouiTextKind.ItemTitle, color = colors.title) },
-                trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
-            )
-        }
     }
 }
 
 @Composable
-private fun ActionButtons(state: AbUiState, actions: AbUiActions) {
+private fun ActionButtons(actions: AbUiActions) {
+    // v3.7.2：去除「重启系统界面」按钮（右上角菜单已有全局重启），只留上传/导出日志。
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Button(
-            modifier = Modifier.weight(1f),
-            text = if (state.restarting) "重启中…" else "重启系统界面",
-            onClick = actions.onRestartSystemUi,
-            enabled = !state.restarting,
-            style = CouiButtonStyle.Primary,
-        )
         Button(modifier = Modifier.weight(1f), text = "上传日志", onClick = actions.onUploadLogs)
         Button(modifier = Modifier.weight(1f), text = "导出日志", onClick = actions.onExportLogs)
     }
@@ -479,11 +435,24 @@ private fun AbFeaturesPage(
     colors: CouiPageColors,
     openPage: (String) -> Unit,
 ) {
-    Group(
-        title = "按应用设置",
-        colors = colors,
-        footer = "每个 App 的区域开关相互独立；「改了没反应」多数是对应开关没打开。",
-    ) {
+    // v3.7.2：总开关从首页移到功能页；分组小字按要求去除。
+    val c = state.config
+    Group(colors = colors) {
+        Item(
+            onClick = { actions.onConfigChange { s -> s.copy(enableStatus = !s.enableStatus) } },
+            title = { CouiText(text = "防烧屏总开关", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            summary = {
+                CouiText(
+                    text = if (c.enableStatus) "已开启：按周期隐藏状态栏 / 导航栏" else "已关闭：所有保护暂停",
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            },
+            trailing = { Switch(checked = c.enableStatus, onCheckedChange = null, dark = dark) },
+        )
+    }
+
+    Group(colors = colors) {
         val entries = listOf(
             Triple(AbPage.DOUYIN, "抖音", AbCatalog.douyin),
             Triple(AbPage.DRAMA, "红果短剧", AbCatalog.drama),
@@ -507,7 +476,7 @@ private fun AbFeaturesPage(
         }
     }
 
-    Group(title = "快捷操作", colors = colors, footer = "一次性打开四个 App 的全部区域开关。") {
+    Group(colors = colors) {
         Item(
             onClick = actions.onEnableAll,
             title = { CouiText(text = "四个 App 区域开关一键全开", kind = CouiTextKind.ItemTitle, color = colors.title) },
@@ -517,15 +486,81 @@ private fun AbFeaturesPage(
     SpecGroupView(AbCatalog.general, state, actions, colors, dark)
 }
 
-// ---------------------------------------------------------------- 关于页
+// ---------------------------------------------------------------- 设置页（原「关于」tab，承载原首页全部设置）
+
+@Composable
+private fun AbSettingsPage(
+    state: AbUiState,
+    actions: AbUiActions,
+    dark: Boolean,
+    colors: CouiPageColors,
+    openPage: (String) -> Unit,
+    openChoice: (String) -> Unit,
+) {
+    val c = state.config
+    // v3.7.2：原首页的「运行方式」+「设置入口」整体搬到这里；分组小字按要求去除。
+    Group(colors = colors) {
+        ChoiceRow("运行引擎", engineLabel(c.engine), colors) { openChoice("engine") }
+        Divider()
+        ChoiceRow("界面适配方案", uiStyleLabel(c.uiStyle), colors) { openChoice("uiStyle") }
+        Divider()
+        ChoiceRow("生效名单模式", listModeLabel(c.listMode), colors) { openChoice("listMode") }
+        Divider()
+        ChoiceRow("运行周期", "${c.hideSec}s 隐藏 / ${c.showSec}s 显示", colors) { openPage(AbPage.CYCLE) }
+    }
+
+    Group(colors = colors) {
+        val entries = listOf(
+            AbPage.STATUS to "状态栏与导航栏",
+            AbPage.GENERAL to "通用辅助",
+            AbPage.LIST to "生效名单",
+            AbPage.INJECT to "注入状态与一键全开",
+            AbPage.ALL to "全部设置",
+        )
+        entries.forEachIndexed { i, (key, label) ->
+            if (i > 0) Divider()
+            Item(
+                onClick = { openPage(key) },
+                title = { CouiText(text = label, kind = CouiTextKind.ItemTitle, color = colors.title) },
+                trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 关于页（图二样式，首页卡片入口的二级页）
+
+@Composable
+private fun AboutBrandHeader(colors: CouiPageColors) {
+    // 图二：居中的圆角图标 + 应用名 + 版本号。
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher),
+            contentDescription = null,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(RoundedCornerShape(16.dp)),
+        )
+        Spacer(Modifier.height(12.dp))
+        CouiText(text = "防止烧屏", kind = CouiTextKind.ItemTitle, color = colors.title)
+        Spacer(Modifier.height(4.dp))
+        CouiText(text = "版本 v${BuildConfig.VERSION_NAME}", kind = CouiTextKind.ItemSummary, color = colors.summary)
+    }
+}
 
 @Composable
 private fun AbAboutPage(actions: AbUiActions, colors: CouiPageColors, openPage: (String) -> Unit) {
-    Group(title = "项目", colors = colors, footer = "防止烧屏 · 一个 LSPosed / 无障碍双引擎的防烧屏模块。") {
+    // 图二「关于」页：品牌头 + 项目与社区 / 协议与说明 / 开源项目三组，内容全部用本模块自身信息。
+    AboutBrandHeader(colors)
+
+    Group(title = "项目与社区", colors = colors) {
         val links = listOf(
-            "项目主页" to "https://github.com/wumisc/antiburn",
-            "发布页 / 下载更新" to "https://github.com/wumisc/antiburn/releases/latest",
-            "提交 Issue" to "https://github.com/wumisc/antiburn/issues",
+            "GitHub" to "https://github.com/xioo0317/antiburn",
+            "发布页 / 下载更新" to "https://github.com/xioo0317/antiburn/releases/latest",
+            "提交 Issue" to "https://github.com/xioo0317/antiburn/issues",
         )
         links.forEachIndexed { i, (label, url) ->
             if (i > 0) Divider()
@@ -538,7 +573,7 @@ private fun AbAboutPage(actions: AbUiActions, colors: CouiPageColors, openPage: 
         }
     }
 
-    Group(title = "更多", colors = colors) {
+    Group(title = "协议与说明", colors = colors) {
         val entries = listOf(
             AbPage.SUGGEST to "功能建议",
             AbPage.THANKS to "致谢名单",
@@ -554,6 +589,24 @@ private fun AbAboutPage(actions: AbUiActions, colors: CouiPageColors, openPage: 
             )
         }
     }
+
+    Group(title = "开源项目", colors = colors) {
+        // 本模块真实依赖（与 build.gradle 一致），右侧显示各自的开源协议。
+        val libs = listOf(
+            "COUI-Kit" to "MPL 2.0",
+            "libxposed" to "Apache 2.0",
+            "Shizuku" to "Apache 2.0",
+            "kotlinx.coroutines" to "Apache 2.0",
+            "Jetpack Compose" to "Apache 2.0",
+        )
+        libs.forEachIndexed { i, (name, license) ->
+            if (i > 0) Divider()
+            Item(
+                title = { CouiText(text = name, kind = CouiTextKind.ItemTitle, color = colors.title) },
+                trailing = { CouiText(text = license, kind = CouiTextKind.ItemSummary, color = colors.summary) },
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 二级页
@@ -566,8 +619,10 @@ private fun AbSubPage(
     dark: Boolean,
     colors: CouiPageColors,
     openChoice: (String) -> Unit,
+    openPage: (String) -> Unit,
 ) {
     when (page) {
+        AbPage.ABOUT -> AbAboutPage(actions, colors, openPage)
         AbPage.CYCLE -> CycleGroup(state, actions, colors, dark)
         AbPage.LIST -> ListGroup(state, actions, colors, dark, openChoice)
         AbPage.INJECT -> InjectGroup(actions, colors)
@@ -677,20 +732,10 @@ private fun ListGroup(
 
 @Composable
 private fun InjectGroup(actions: AbUiActions, colors: CouiPageColors) {
-    Group(
-        title = "注入状态",
-        colors = colors,
-        footer = "「改了没反应」时先确认 LSPosed 作用域已勾选本模块，再重启系统界面。",
-    ) {
+    Group(colors = colors) {
         Item(
             onClick = actions.onEnableAll,
             title = { CouiText(text = "四个 App 区域开关一键全开", kind = CouiTextKind.ItemTitle, color = colors.title) },
-        )
-        Divider()
-        Item(
-            onClick = actions.onRestartSystemUi,
-            title = { CouiText(text = "重启系统界面", kind = CouiTextKind.ItemTitle, color = colors.title) },
-            summary = { CouiText(text = "让 LSPosed 重新注入并读取新配置", kind = CouiTextKind.ItemSummary, color = colors.summary) },
         )
         Divider()
         Item(

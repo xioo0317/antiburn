@@ -993,11 +993,7 @@ final class LspScope {
             }
         }
         if (miss.length() == 0) miss.append("推荐作用域已全部授权");
-        String status = (allGranted ? "LSPosed 已连接" : "LSPosed 待勾选")
-                + " · v" + version
-                + " · " + (rootOk ? "Root 权限" : "未授权 Root")
-                + " · " + (frameworkLabel != null && !frameworkLabel.isEmpty()
-                        ? frameworkLabel : rootImpl());
+        String status = statusLine(ctx, allGranted, rootOk, version, frameworkLabel);
         return new String[]{allGranted ? "1" : "0", miss.toString(), status};
     }
 
@@ -1031,10 +1027,7 @@ final class LspScope {
         }
         boolean granted = r != null && r.ok() && shown.isEmpty();
         if (miss.length() == 0) miss.append("推荐作用域未就绪，请在 LSPosed 里勾选本模块");
-        String status = (granted ? "LSPosed 已连接" : "LSPosed 待勾选")
-                + " · v" + version
-                + " · " + (rootOk ? "Root 权限" : "未授权 Root")
-                + " · " + rootImpl();
+        String status = statusLine(ctx, granted, rootOk, version, null);
         return new String[]{granted ? "1" : "0", miss.toString(), status};
     }
 
@@ -1058,5 +1051,55 @@ final class LspScope {
                         + "elif command -v magisk >/dev/null 2>&1 || [ -e /data/adb/magisk ]; then echo Magisk; "
                         + "else echo Root; fi");
         return (o == null || o.trim().isEmpty()) ? "Root" : o.trim();
+    }
+
+    /**
+     * v3.7.2：读 LSPosed 管理器的真实版本（如 2.3.1），不是框架 API 版本（2.2.2）。
+     * 需在 Manifest <queries> 里声明包可见，否则 Android 11+ 会抛 NameNotFoundException。
+     */
+    public static String lspManagerVersion(Context ctx) {
+        if (ctx == null) return null;
+        String[] pkgs = {"org.lsposed.manager", "org.lsposed.manager.debug"};
+        for (String p : pkgs) {
+            try {
+                android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo(p, 0);
+                if (pi != null && pi.versionName != null && !pi.versionName.trim().isEmpty()) {
+                    return pi.versionName.trim();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** v3.7.2：root 管理器缩写：KernelSU → KSU；APatch / Magisk / Root 本身即短名。 */
+    public static String rootShort() {
+        String full = rootImpl();
+        if (full == null) return "Root";
+        if ("KernelSU".equalsIgnoreCase(full)) return "KSU";
+        return full;
+    }
+
+    private static String lastToken(String s) {
+        if (s == null || s.trim().isEmpty()) return null;
+        String[] parts = s.trim().split("\\s+");
+        return parts.length == 0 ? null : parts[parts.length - 1];
+    }
+
+    /**
+     * v3.7.2：统一作用域卡片副标题。
+     * 格式：LSPosed 已连接 · v{app版本} · {root缩写} · LSPosed {管理器真实版本}
+     * 例：LSPosed 已连接 · v3.7.2 · KSU · LSPosed 2.3.1
+     */
+    private static String statusLine(Context ctx, boolean allGranted, boolean rootOk,
+                                     String version, String frameworkLabel) {
+        String ver = lspManagerVersion(ctx);
+        if (ver == null || ver.isEmpty()) ver = lastToken(frameworkLabel); // "LSPosed 2.2.2" → "2.2.2"
+        if (ver == null || ver.isEmpty()) ver = "?";
+        String root = rootOk ? rootShort() : "未授权 Root";
+        return (allGranted ? "LSPosed 已连接" : "LSPosed 待勾选")
+                + " · v" + version
+                + " · " + root
+                + " · LSPosed " + ver;
     }
 }
