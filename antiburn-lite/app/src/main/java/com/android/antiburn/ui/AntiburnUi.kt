@@ -79,9 +79,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.sp
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.floatingactionbutton.CouiFabDefaults
 import com.itos.coui.floatingactionbutton.Fab
@@ -246,6 +248,91 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
     }
 }
 
+// ---------------------------------------------------------------- 运行状态卡片（KernelSU 图一两态）
+
+/**
+ * v3.7.4：首页顶部运行状态卡，按 KernelSU 图一重写成「工作中 / 未工作」两态。
+ *
+ * <p>视觉参照图一（浅绿底 + 大号粗体状态字 + 右侧绿色对勾圆章），但全部用 COUI 的
+ * 平滑超椭圆 [CouiPageDefaults.shape] 与 [CouiPageColors] 配色实现，不搬 MIUI 原生控件。
+ * 用户明确「只分工作中 / 未工作、不显示版本」，所以卡内只有状态字 + 一行引擎说明，
+ * 没有版本号。工作中需要同时满足：配置已加载、Root 已授权、作用域已勾齐、总开关打开。</p>
+ */
+@Composable
+private fun WorkingStateCard(state: AbUiState, colors: CouiPageColors) {
+    val dark = isSystemInDarkTheme()
+    val working = state.loaded && state.rootOk && state.scopeGranted && state.config.enableStatus
+
+    // 工作中：浅绿底 + 深绿字 + 绿色对勾圆章；未工作：中性底 + 常规字 + 灰色警示圆章。
+    val cardBg = if (working) {
+        if (dark) Color(0xFF1E3A2B) else Color(0xFFE3F5EA)
+    } else {
+        if (dark) Color(0xFF2C2C2E) else colors.card
+    }
+    val titleColor = if (working) {
+        if (dark) Color(0xFFB6EBCC) else Color(0xFF14532D)
+    } else {
+        colors.title
+    }
+    val summaryColor = if (working) {
+        if (dark) Color(0xFF8FC8A8) else Color(0xFF2F7A4F)
+    } else {
+        colors.summary
+    }
+    val badgeColor = if (working) Color(0xFF2FB96B) else colors.disabled
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = CouiPageDefaults.groupSpacing)
+            .height(112.dp)
+            .clip(CouiPageDefaults.shape)
+            .background(cardBg),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiPageDefaults.rowPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                M3Text(
+                    text = if (working) "工作中" else "未工作",
+                    color = titleColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(4.dp))
+                CouiText(
+                    text = if (working) {
+                        "${engineLabel(state.config.engine)} · 保护运行中"
+                    } else {
+                        "请检查 Root、LSPosed 作用域与总开关"
+                    },
+                    kind = CouiTextKind.ItemSummary,
+                    color = summaryColor,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(badgeColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (working) AbIcons.Check else AbIcons.Warning,
+                    contentDescription = if (working) "工作中" else "未工作",
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- 推荐作用域卡片 / 右上角菜单
 
 /**
@@ -378,25 +465,10 @@ private fun AbHomePage(
     colors: CouiPageColors,
     openPage: (String) -> Unit,
 ) {
-    // v3.7.2：首页只保留运行状态、作用域卡片、操作按钮与「关于」入口。
-    // 分组小字（title / footer）按用户要求全部去除，后续按需再加；总开关移到功能页，设置移到设置页。
-    Group(colors = colors) {
-        Item(title = { CouiText(text = state.status, kind = CouiTextKind.ItemTitle, color = colors.title) })
-        Divider()
-        Item(
-            title = { CouiText(text = "写入状态", kind = CouiTextKind.ItemTitle, color = colors.title) },
-            summary = {
-                CouiText(
-                    text = when {
-                        state.saving -> "正在写入配置…"
-                        else -> "空闲 · 改动自动保存"
-                    },
-                    kind = CouiTextKind.ItemSummary,
-                    color = colors.summary,
-                )
-            },
-        )
-    }
+    // v3.7.4：首页只保留运行状态卡、作用域卡片、操作按钮与「关于」入口。
+    // 运行状态卡按 KernelSU 图一重写成「工作中 / 未工作」两态，用 COUI 形状与配色实现，
+    // 不搬 MIUI 原生控件；分组小字与「写入状态」按用户要求去掉。
+    WorkingStateCard(state, colors)
 
     // 借鉴参考应用的"推荐作用域"卡片：缺作用域时橙色警告(图一)，勾齐后变完成态(图二)。
     ScopeCard(state, actions, colors)
@@ -545,8 +617,8 @@ private fun AboutBrandHeader(colors: CouiPageColors) {
             painter = painterResource(R.drawable.ic_launcher_fg),
             contentDescription = null,
             modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(16.dp)),
+                .size(96.dp)
+                .clip(RoundedCornerShape(22.dp)),
         )
         Spacer(Modifier.height(12.dp))
         CouiText(text = "防止烧屏", kind = CouiTextKind.ItemTitle, color = colors.title)

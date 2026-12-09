@@ -1088,9 +1088,13 @@ final class LspScope {
     }
 
     /**
-     * v3.7.3：统一作用域卡片副标题。
-     * 格式：LSPosed 已连接 · v{app版本} · {root管理器全称} · LSPosed {管理器真实版本}
-     * 例：LSPosed 已连接 · v3.7.3 · KernelSU · LSPosed 2.3.1
+     * v3.7.4：作用域卡片副标题按参考卡片（图一）格式重写。
+     * 格式：LSPosed 已连接 · v{LSPosed 应用版本} · Root 权限 · {root 管理器全称}
+     * 例：LSPosed 已连接 · v2.3.1 · Root 权限 · KernelSU
+     *
+     * <p>用户明确「v2.3.1 是应用的版本」——这里 v 后跟的是 LSPosed 管理器的真实
+     * versionName，不再是本模块版本；「Root 权限」是固定标签，其后才是探测到的
+     * root 管理器全称（KernelSU / APatch / Magisk / Root）。</p>
      */
     private static String statusLine(Context ctx, boolean allGranted, boolean rootOk,
                                      String version, String frameworkLabel) {
@@ -1099,8 +1103,7 @@ final class LspScope {
         if (ver == null || ver.isEmpty()) ver = "?";
         String root = rootOk ? rootManagerName() : "未授权 Root";
         return (allGranted ? "LSPosed 已连接" : "LSPosed 待勾选")
-                + " · v" + version
-                + " · " + root
-                + " · LSPosed " + ver;
+                + " · v" + ver
+                + " · Root 权限 · " + root;
     }
 }
