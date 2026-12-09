@@ -1343,11 +1343,12 @@ private fun BurnInProtectApp() {
         scope.launch {
             val official = withContext(Dispatchers.IO) { LspServiceBridge.awaitService(1200L) }
             if (official != null) {
-                // 从声明的 scope.list 里挑出「未授权应用组」的代表包名，逐个请求。
+                // v3.7.1：只对「本机已安装且未授权」的应用组发起请求，
+                // 未安装的包（例如没下哔哩哔哩）不弹请求、也不算缺失。
                 val granted = withContext(Dispatchers.IO) { LspServiceBridge.currentScope() } ?: emptyList()
                 val missingPkgs = withContext(Dispatchers.IO) {
                     val grantedNames = granted.mapNotNull { groupNameOf(it) }.toSet()
-                    LspScope.declaredScope(context)
+                    LspScope.installedDeclaredScope(context)
                         .filter { groupNameOf(it) !in grantedNames }
                         // 每组只取一个代表包，避免一次弹十几条请求
                         .distinctBy { groupNameOf(it) }

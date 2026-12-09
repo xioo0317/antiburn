@@ -921,10 +921,41 @@ final class LspScope {
     }
 
     /**
+     * v3.7.1：判断某个「推荐作用域」包在本机是否安装。
+     *
+     * <p>只对模块自己声明的具体包名做存在性检查（getPackageInfo），
+     * 不是 getInstalledPackages() 枚举全部应用，不需要 QUERY_ALL_PACKAGES。
+     * 带桌面入口的 App 在 Android 11+ 默认可见，且 Manifest 已声明 LAUNCHER queries 兜底，
+     * 因此这里能准确判断装没装；系统界面没有桌面图标但必然存在，视为已安装。</p>
+     */
+    public static boolean isScopeTargetInstalled(Context ctx, String pkg) {
+        if (ctx == null || pkg == null) return false;
+        String p = pkg.trim();
+        if (p.isEmpty()) return false;
+        if ("com.android.systemui".equals(p)) return true;
+        try {
+            ctx.getPackageManager().getPackageInfo(p, 0);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** v3.7.1：本机已安装的推荐作用域包（供卡片缺失计算与 requestScope 共用）。 */
+    public static java.util.List<String> installedDeclaredScope(Context ctx) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String p : declaredScope(ctx)) {
+            if (isScopeTargetInstalled(ctx, p)) out.add(p);
+        }
+        return out;
+    }
+
+    /**
      * v3.7.0：用 LSPosed 官方 getScope() 的结果算「推荐作用域」卡片三态。
      *
      * <p>已授权作用域来自框架（{@code officialScope}），推荐清单来自模块声明的 scope.list，
-     * 两者都是官方渠道，全程不读取本机已安装应用列表、不需要 QUERY_ALL_PACKAGES。
+     * 两者都是官方渠道，全程不枚举本机应用列表、不需要 QUERY_ALL_PACKAGES。
+     * v3.7.1：只把本机已安装的应用组算进推荐清单，未安装的不显示为缺失。
      * 目标 App 按应用组判定：抖音主包/渠道包任一被勾选即视为「抖音」已生效。</p>
      *
      * <p>返回 {@code {是否勾齐(1/0), 缺失应用中文名(顿号分隔), 连接状态行}}；
@@ -943,7 +974,8 @@ final class LspScope {
             if (s != null && !s.trim().isEmpty()) granted.add(s.trim());
         }
         java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
-        for (String p : declaredScope(ctx)) {
+        // v3.7.1：只统计本机已安装的推荐应用，未安装的不算「缺少作用域」
+        for (String p : installedDeclaredScope(ctx)) {
             String n = zhCard(p);
             if (n != null) names.add(n);
         }
@@ -984,11 +1016,12 @@ final class LspScope {
         } catch (Throwable t) {
             r = null;
         }
-        boolean granted = r != null && r.ok() && r.missing.isEmpty();
         StringBuilder miss = new StringBuilder();
+        java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();
         if (r != null) {
-            java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();
             for (String p : r.missing) {
+                // v3.7.1：只算「装了却没勾选」的应用，未安装的包不算缺失
+                if (!isScopeTargetInstalled(ctx, p)) continue;
                 String n = zhCard(p);
                 if (n != null && shown.add(n)) {
                     if (miss.length() > 0) miss.append('、');
@@ -996,6 +1029,7 @@ final class LspScope {
                 }
             }
         }
+        boolean granted = r != null && r.ok() && shown.isEmpty();
         if (miss.length() == 0) miss.append("推荐作用域未就绪，请在 LSPosed 里勾选本模块");
         String status = (granted ? "LSPosed 已连接" : "LSPosed 待勾选")
                 + " · v" + version
