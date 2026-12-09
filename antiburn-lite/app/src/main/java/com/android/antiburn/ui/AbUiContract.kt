@@ -37,6 +37,11 @@ data class AbUiState(
     val scopeStatusLine: String = "",
     /** v3.7.0：首次启动 Root 检测引导弹窗是否显示（通过后永久不再弹） */
     val showRootGuide: Boolean = false,
+    // ---- v3.7.3 关于页运行状态：真实版本信息（不枚举应用列表、不上传，全部只读自检）----
+    /** 真实 LSP 管理器版本（如 2.3.1），由 PackageManager 读 org.lsposed.manager 得到 */
+    val lspVersion: String = "",
+    /** 真实 root 管理器全称（KernelSU / APatch / Magisk / Root） */
+    val rootManager: String = "",
 )
 
 /**

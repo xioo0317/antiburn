@@ -938,6 +938,9 @@ private fun BurnInProtectApp() {
     var scopeGranted by remember { mutableStateOf(false) }
     var scopeMissing by remember { mutableStateOf("") }
     var scopeStatusLine by remember { mutableStateOf("正在检测作用域…") }
+    // v3.7.3：关于页运行状态——真实 LSP 管理器版本 / 真实 root 管理器全称（只读自检，不枚举应用列表）
+    var lspVersion by remember { mutableStateOf("") }
+    var rootManager by remember { mutableStateOf("") }
     // v3.7.0：首次启动的 Root 权限引导检测弹窗（图二/图三）。
     // 通过一次后写 root_guide_done 标记，之后即使取消 root 授权也不再弹。
     var showRootGuide by remember { mutableStateOf(false) }
@@ -1293,7 +1296,8 @@ private fun BurnInProtectApp() {
      * 框架不支持/未绑定时回退到旧的数据库自检。两路都放到 IO 线程，不挡界面。
      */
     suspend fun refreshScopeCard() {
-        val card = withContext(Dispatchers.IO) {
+        // v3.7.3：card + 真实 LSP 版本 + 真实 root 管理器一次算完，避免重复跑 su / PackageManager。
+        val result = withContext(Dispatchers.IO) {
             try {
                 // 等一小会儿让 Application 里注册的 service 绑定回调到达
                 LspServiceBridge.awaitService(1200L)
@@ -1304,20 +1308,27 @@ private fun BurnInProtectApp() {
                     context, official, root, BuildConfig.VERSION_NAME,
                     LspServiceBridge.frameworkLabel()
                 )
-                if (officialCard != null) {
+                val card = if (officialCard != null) {
                     officialCard
                 } else {
                     LspScope.invalidateEnsure()
                     LspScope.scopeCardInfo(context, root, BuildConfig.VERSION_NAME)
                 }
+                // 真实版本：LSP 管理器 versionName（如 2.3.1）+ root 管理器全称（KernelSU/APatch/Magisk）
+                val ver = LspScope.lspManagerVersion(context) ?: ""
+                val mgr = if (root) LspScope.rootManagerName() else "未授权 Root"
+                Triple(card, ver, mgr)
             } catch (t: Throwable) {
                 null
             }
         }
-        if (card != null) {
+        if (result != null) {
+            val (card, ver, mgr) = result
             scopeGranted = card[0] == "1"
             scopeMissing = card[1]
             scopeStatusLine = card[2]
+            lspVersion = ver
+            rootManager = mgr
         }
     }
 
@@ -1487,6 +1498,8 @@ private fun BurnInProtectApp() {
             scopeMissing = scopeMissing,
             scopeStatusLine = scopeStatusLine,
             showRootGuide = showRootGuide,
+            lspVersion = lspVersion,
+            rootManager = rootManager,
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,

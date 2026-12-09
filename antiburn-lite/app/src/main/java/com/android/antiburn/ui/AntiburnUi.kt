@@ -537,8 +537,12 @@ private fun AboutBrandHeader(colors: CouiPageColors) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // v3.7.3 闪退修复：R.mipmap.ic_launcher 在 API 26+ 是 adaptive-icon（mipmap-anydpi-v26），
+        // Compose 的 painterResource 只支持 VectorDrawable / PNG / JPG / WEBP，加载
+        // AdaptiveIconDrawable 会抛 IllegalArgumentException，进入关于页即闪退。
+        // 这里改用 drawable-nodpi 里的普通 PNG（ic_launcher_fg），不经过自适应图标解析。
         Image(
-            painter = painterResource(R.mipmap.ic_launcher),
+            painter = painterResource(R.drawable.ic_launcher_fg),
             contentDescription = null,
             modifier = Modifier
                 .size(72.dp)
@@ -552,9 +556,53 @@ private fun AboutBrandHeader(colors: CouiPageColors) {
 }
 
 @Composable
-private fun AbAboutPage(actions: AbUiActions, colors: CouiPageColors, openPage: (String) -> Unit) {
-    // 图二「关于」页：品牌头 + 项目与社区 / 协议与说明 / 开源项目三组，内容全部用本模块自身信息。
+private fun AbAboutPage(
+    state: AbUiState,
+    actions: AbUiActions,
+    colors: CouiPageColors,
+    openPage: (String) -> Unit,
+) {
+    // 图二「关于」页：品牌头 + 运行状态 / 项目与社区 / 协议与说明 / 开源项目四组。
     AboutBrandHeader(colors)
+
+    // v3.7.3：运行状态——申请推荐作用域入口 + 真实 LSP 版本 + 真实 root 管理器全称。
+    // 数值全部来自功能层只读自检（AbUiState），UI 不跑 su、不读 PackageManager。
+    Group(title = "运行状态", colors = colors) {
+        Item(
+            onClick = actions.onApplyScope,
+            title = { CouiText(text = "申请推荐作用域", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            summary = {
+                CouiText(
+                    text = if (state.scopeGranted) "推荐作用域已全部授权" else state.scopeMissing,
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            },
+            trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        )
+        Divider()
+        Item(
+            title = { CouiText(text = "LSPosed已连接", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            trailing = {
+                CouiText(
+                    text = if (state.lspVersion.isEmpty()) "未检测到" else "v${state.lspVersion}",
+                    kind = CouiTextKind.ItemValue,
+                    color = colors.summary,
+                )
+            },
+        )
+        Divider()
+        Item(
+            title = { CouiText(text = "Root权限", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            trailing = {
+                CouiText(
+                    text = state.rootManager.ifEmpty { "未检测到" },
+                    kind = CouiTextKind.ItemValue,
+                    color = colors.summary,
+                )
+            },
+        )
+    }
 
     Group(title = "项目与社区", colors = colors) {
         val links = listOf(
@@ -622,7 +670,7 @@ private fun AbSubPage(
     openPage: (String) -> Unit,
 ) {
     when (page) {
-        AbPage.ABOUT -> AbAboutPage(actions, colors, openPage)
+        AbPage.ABOUT -> AbAboutPage(state, actions, colors, openPage)
         AbPage.CYCLE -> CycleGroup(state, actions, colors, dark)
         AbPage.LIST -> ListGroup(state, actions, colors, dark, openChoice)
         AbPage.INJECT -> InjectGroup(actions, colors)

@@ -1072,12 +1072,13 @@ final class LspScope {
         return null;
     }
 
-    /** v3.7.2：root 管理器缩写：KernelSU → KSU；APatch / Magisk / Root 本身即短名。 */
-    public static String rootShort() {
+    /**
+     * v3.7.3：root 管理器全称（不再缩写）。用户要求原「KSU」改回「KernelSU」全称。
+     * 返回 KernelSU / APatch / Magisk / Root；探测不到时给中性名 Root。
+     */
+    public static String rootManagerName() {
         String full = rootImpl();
-        if (full == null) return "Root";
-        if ("KernelSU".equalsIgnoreCase(full)) return "KSU";
-        return full;
+        return (full == null || full.trim().isEmpty()) ? "Root" : full.trim();
     }
 
     private static String lastToken(String s) {
@@ -1087,16 +1088,16 @@ final class LspScope {
     }
 
     /**
-     * v3.7.2：统一作用域卡片副标题。
-     * 格式：LSPosed 已连接 · v{app版本} · {root缩写} · LSPosed {管理器真实版本}
-     * 例：LSPosed 已连接 · v3.7.2 · KSU · LSPosed 2.3.1
+     * v3.7.3：统一作用域卡片副标题。
+     * 格式：LSPosed 已连接 · v{app版本} · {root管理器全称} · LSPosed {管理器真实版本}
+     * 例：LSPosed 已连接 · v3.7.3 · KernelSU · LSPosed 2.3.1
      */
     private static String statusLine(Context ctx, boolean allGranted, boolean rootOk,
                                      String version, String frameworkLabel) {
         String ver = lspManagerVersion(ctx);
         if (ver == null || ver.isEmpty()) ver = lastToken(frameworkLabel); // "LSPosed 2.2.2" → "2.2.2"
         if (ver == null || ver.isEmpty()) ver = "?";
-        String root = rootOk ? rootShort() : "未授权 Root";
+        String root = rootOk ? rootManagerName() : "未授权 Root";
         return (allGranted ? "LSPosed 已连接" : "LSPosed 待勾选")
                 + " · v" + version
                 + " · " + root
