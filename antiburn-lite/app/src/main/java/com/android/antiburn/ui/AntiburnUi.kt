@@ -2,7 +2,7 @@ package com.android.antiburn.ui
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,15 +71,18 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -251,83 +255,92 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
 // ---------------------------------------------------------------- 运行状态卡片（KernelSU 图一两态）
 
 /**
- * v3.7.4：首页顶部运行状态卡，按 KernelSU 图一重写成「工作中 / 未工作」两态。
+ * v3.7.5：首页顶部运行状态卡，严格照 KernelSU 首页「工作中」卡片复刻成两态。
  *
- * <p>视觉参照图一（浅绿底 + 大号粗体状态字 + 右侧绿色对勾圆章），但全部用 COUI 的
- * 平滑超椭圆 [CouiPageDefaults.shape] 与 [CouiPageColors] 配色实现，不搬 MIUI 原生控件。
- * 用户明确「只分工作中 / 未工作、不显示版本」，所以卡内只有状态字 + 一行引擎说明，
- * 没有版本号。工作中需要同时满足：配置已加载、Root 已授权、作用域已勾齐、总开关打开。</p>
+ * <p>照图取色与布局（来自 KSU 真机截图，非 MIUI 原生控件，全部用 Compose 自绘）：
+ * 工作中 = 薄荷绿底 #DEFAE4 + 近黑粗体「工作中」+「版本：…」+ 引擎行，
+ * 右下角一个绿色圆环对勾徽章（#36D2 67）溢出卡片、被裁掉只露约一半；
+ * 未工作 = KSU「未安装」那样的白卡（不改色），不显示对勾章、文案改为检查提示。
+ * 状态判定不变：配置已加载 && Root 已授权 && 作用域已勾齐 && 总开关打开。</p>
+ *
+ * <p>徽章用 Canvas 画「粗描边圆环 + 对勾」，靠 Box 的 clip 把溢出卡片的部分裁掉，
+ * 实现图里「右下角对勾只露半个」的错位效果 —— 不是把圆章完整摆在卡片内。</p>
  */
 @Composable
 private fun WorkingStateCard(state: AbUiState, colors: CouiPageColors) {
-    val dark = isSystemInDarkTheme()
     val working = state.loaded && state.rootOk && state.scopeGranted && state.config.enableStatus
 
-    // 工作中：浅绿底 + 深绿字 + 绿色对勾圆章；未工作：中性底 + 常规字 + 灰色警示圆章。
-    val cardBg = if (working) {
-        if (dark) Color(0xFF1E3A2B) else Color(0xFFE3F5EA)
-    } else {
-        if (dark) Color(0xFF2C2C2E) else colors.card
-    }
-    val titleColor = if (working) {
-        if (dark) Color(0xFFB6EBCC) else Color(0xFF14532D)
-    } else {
-        colors.title
-    }
-    val summaryColor = if (working) {
-        if (dark) Color(0xFF8FC8A8) else Color(0xFF2F7A4F)
-    } else {
-        colors.summary
-    }
-    val badgeColor = if (working) Color(0xFF2FB96B) else colors.disabled
+    // KSU 原图取色：卡片薄荷绿 #DEFAE4、对勾绿 #36D267、正文近黑。
+    val cardGreen = Color(0xFFDEFAE4)
+    val checkGreen = Color(0xFF36D267)
+    val ink = Color(0xFF111417)
+
+    val cardBg = if (working) cardGreen else colors.card
+    val titleColor = if (working) ink else colors.title
+    val lineColor = if (working) Color(0xFF2B2F33) else colors.summary
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = CouiPageDefaults.groupSpacing)
-            .height(112.dp)
-            .clip(CouiPageDefaults.shape)
+            .height(150.dp)
+            .clip(CouiPageDefaults.shape) // 关键：裁掉右下溢出卡片的那半个对勾章
             .background(cardBg),
     ) {
-        Row(
+        // 左侧三行文字：工作中 / 版本：vX / 引擎行，靠左分布，给右下徽章让出空间。
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CouiPageDefaults.rowPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .fillMaxHeight()
+                .padding(start = CouiPageDefaults.rowPadding, top = 20.dp, bottom = 18.dp, end = 96.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column {
                 M3Text(
                     text = if (working) "工作中" else "未工作",
                     color = titleColor,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp,
+                    fontSize = 30.sp,
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(4.dp))
-                CouiText(
-                    text = if (working) {
-                        "${engineLabel(state.config.engine)} · 保护运行中"
-                    } else {
-                        "请检查 Root、LSPosed 作用域与总开关"
-                    },
-                    kind = CouiTextKind.ItemSummary,
-                    color = summaryColor,
+                Spacer(Modifier.height(6.dp))
+                M3Text(
+                    text = "版本：v${BuildConfig.VERSION_NAME}",
+                    color = lineColor,
+                    fontSize = 17.sp,
+                    maxLines = 1,
                 )
             }
+            M3Text(
+                text = if (working) engineLabel(state.config.engine) else "请检查 Root、作用域与总开关",
+                color = lineColor,
+                fontSize = 17.sp,
+                maxLines = 1,
+            )
+        }
+
+        // 右下角圆环对勾徽章：负 offset 让它压过卡片右/下边缘，被父 Box 的 clip 裁成半个。
+        if (working) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(badgeColor),
-                contentAlignment = Alignment.Center,
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 26.dp, y = 30.dp)
+                    .size(112.dp),
             ) {
-                Icon(
-                    imageVector = if (working) AbIcons.Check else AbIcons.Warning,
-                    contentDescription = if (working) "工作中" else "未工作",
-                    tint = Color.White,
-                    modifier = Modifier.size(34.dp),
-                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stroke = 11.dp.toPx()
+                    val d = size.minDimension
+                    val r = d / 2f - stroke
+                    val c = androidx.compose.ui.geometry.Offset(d / 2f, d / 2f)
+                    // 粗描边圆环
+                    drawCircle(color = checkGreen, radius = r, center = c, style = Stroke(width = stroke))
+                    // 对勾：两段折线，圆头圆角
+                    val p = Path().apply {
+                        moveTo(d * 0.31f, d * 0.52f)
+                        lineTo(d * 0.46f, d * 0.68f)
+                        lineTo(d * 0.72f, d * 0.36f)
+                    }
+                    drawPath(p, checkGreen, style = Stroke(width = stroke + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
             }
         }
     }
@@ -602,24 +615,53 @@ private fun AbSettingsPage(
 
 // ---------------------------------------------------------------- 关于页（图二样式，首页卡片入口的二级页）
 
+/**
+ * v3.7.5：全新自绘品牌图标 —— 雾青圆角底 + 白色盾牌 + 盾内对勾（寓意「屏幕防护已生效」）。
+ * 纯 Compose Canvas 矢量绘制，不依赖任何图片资源，也不会触发旧版 adaptive-icon 闪退。
+ */
+@Composable
+private fun BrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val d = size.minDimension
+        // 圆角底：品牌雾青渐变（与 UiPalette 强调色同源）
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFF4E8D82), Color(0xFF2C5B52))),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(d * 0.24f),
+        )
+        // 白色盾牌
+        val top = d * 0.26f
+        val bot = d * 0.75f
+        val midX = d / 2f
+        val shield = Path().apply {
+            moveTo(d * 0.27f, top)
+            lineTo(d * 0.73f, top)
+            lineTo(d * 0.73f, d * 0.50f)
+            quadraticBezierTo(d * 0.73f, d * 0.64f, midX, bot)
+            quadraticBezierTo(d * 0.27f, d * 0.64f, d * 0.27f, d * 0.50f)
+            close()
+        }
+        drawPath(shield, Color.White)
+        // 盾内对勾（挖空成底色）
+        val chk = Path().apply {
+            moveTo(d * 0.38f, d * 0.475f)
+            lineTo(d * 0.47f, d * 0.565f)
+            lineTo(d * 0.635f, d * 0.40f)
+        }
+        drawPath(
+            chk, Color(0xFF35655B),
+            style = Stroke(width = d * 0.072f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
 @Composable
 private fun AboutBrandHeader(colors: CouiPageColors) {
-    // 图二：居中的圆角图标 + 应用名 + 版本号。
+    // 图二：居中的品牌图标 + 应用名 + 版本号。
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // v3.7.3 闪退修复：R.mipmap.ic_launcher 在 API 26+ 是 adaptive-icon（mipmap-anydpi-v26），
-        // Compose 的 painterResource 只支持 VectorDrawable / PNG / JPG / WEBP，加载
-        // AdaptiveIconDrawable 会抛 IllegalArgumentException，进入关于页即闪退。
-        // 这里改用 drawable-nodpi 里的普通 PNG（ic_launcher_fg），不经过自适应图标解析。
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_fg),
-            contentDescription = null,
-            modifier = Modifier
-                .size(96.dp)
-                .clip(RoundedCornerShape(22.dp)),
-        )
+        BrandMark(modifier = Modifier.size(96.dp))
         Spacer(Modifier.height(12.dp))
         CouiText(text = "防止烧屏", kind = CouiTextKind.ItemTitle, color = colors.title)
         Spacer(Modifier.height(4.dp))
