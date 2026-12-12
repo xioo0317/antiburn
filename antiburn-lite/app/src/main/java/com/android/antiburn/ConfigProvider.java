@@ -91,10 +91,10 @@ public final class ConfigProvider extends ContentProvider {
     /**
      * v3.8.1：快手「快捷设置」面板的回写通道。
      *
-     * <p>面板跑在<b>被注入的宿主进程</b>里，那里写不了应用内镜像、也不该直接碰
-     * /data/local/tmp（SELinux 限制 + su 阻塞 Binder 线程）。改由本 Provider 在 App 进程
-     * 代写：只放行面板实际用到的白名单键，值限制为 "0"/"1"，避免 exported provider
-     * 变成任意写配置的入口。</p>
+     * <p>v3.8.1 时面板跑在被注入的宿主进程里，由本 Provider 在 App 进程代写。
+     * <b>v3.8.2 面板已挪回 App 进程</b>（直接调 ConfStore.update），这条通道不再有
+     * 内部调用方，仅为兼容旧版 / 外部调试保留：仍只放行白名单键，值限制为 "0"/"1"，
+     * exported provider 不会变成任意写配置的入口。</p>
      */
     public static final String METHOD_PUT_KEY = "antiburn_put_key";
     public static final String KEY_NAME = "key";

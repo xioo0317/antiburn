@@ -126,6 +126,7 @@ public final class KuaishouHook {
     static void init(XC_LoadPackage.LoadPackageParam lpparam) {
         VideoHideEngine.init(lpparam);
         // v3.8.1：快捷设置只用快手做测试 —— 音量加/减同时按下唤出 COUI 面板。
+        // v3.8.2：面板改由 App 进程的 QuickPanelActivity 承载，这里只挂按键触发。
         // 开关在功能页「快手 › 快捷设置」，关闭时 QuickSettings 不抢任何按键。
         QuickSettings.init(lpparam);
     }

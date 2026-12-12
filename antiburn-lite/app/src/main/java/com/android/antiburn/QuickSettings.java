@@ -1,8 +1,9 @@
 package com.android.antiburn;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Context;
-import android.os.Bundle;
+import android.content.Intent;
 import android.view.KeyEvent;
 
 import com.android.antiburn.compat.XC_MethodHook;
@@ -22,8 +23,10 @@ import com.android.antiburn.compat.callbacks.XC_LoadPackage;
  * 必须松开重按才能再触发，配合 1.2s 冷却避免刷屏。触发那一下 {@code setResult(true)}
  * 消费掉，宿主不会弹音量条。</p>
  *
- * <p>UI 全部由 {@link QuickSettingsUi} 用 COUI-Kit Compose 组件绘制，本文件只管
- * 「什么时候弹」和「面板改了开关之后怎么落盘」，不含任何 View / 布局代码。</p>
+ * <p><b>v3.8.2 修复</b>：v3.8.1 在宿主进程里塞 ComposeView + Dialog，组合帧抛异常
+ * 逃逸 try/catch 直接杀掉快手主线程（日志只有 QSET shown、没有 FATAL）。现在本文件
+ * 只负责「什么时候弹」—— 用一个显式 Intent 拉起本 App 进程的 {@link QuickPanelActivity}，
+ * 宿主进程不再加载任何 Compose / COUI / Dialog 代码。</p>
  */
 public final class QuickSettings {
 
@@ -39,6 +42,11 @@ public final class QuickSettings {
 
     /** 由快手分支单独调用；重复调用由 XposedBridge 的句柄表兜底，不会双钩。 */
     static void init(XC_LoadPackage.LoadPackageParam lpparam) {
+        // v3.8.2：只在快手主进程挂钩。真机日志里 :push_v3 / :push_mini /
+        // :kwv_sandboxed_p0 等子进程也会走到 init，但它们没有 Activity，钩子纯属浪费。
+        if (lpparam.processName != null && !lpparam.processName.equals(lpparam.packageName)) {
+            return;
+        }
         try {
             XposedHelpers.findAndHookMethod("android.app.Activity", lpparam.classLoader,
                     "dispatchKeyEvent", KeyEvent.class, new XC_MethodHook() {
@@ -111,49 +119,37 @@ public final class QuickSettings {
         param.setResult(Boolean.TRUE);
         XposedInit.diagForce("QSET trigger both-volume");
         if (param.thisObject instanceof Activity) {
-            final Activity a = (Activity) param.thisObject;
             try {
-                // dispatchKeyEvent 一定在主线程，直接 show 不用 post
-                QuickSettingsUi.show(a);
+                // dispatchKeyEvent 一定在主线程；startActivity 是同步 Binder 调用，
+                // 真正的 Activity 启动与组合由系统下一轮消息泵执行，不在按键栈里。
+                launch((Activity) param.thisObject);
             } catch (Throwable t) {
-                XposedInit.diagForce("QSET show FAILED: " + android.util.Log.getStackTraceString(t));
+                XposedInit.diagForce("QSET launch FAILED: " + android.util.Log.getStackTraceString(t));
             }
         }
     }
 
-    /** 热重载退役：关掉可能还挂在宿主 Activity 上的面板（旧一代静态引用只有这里能碰到）。 */
+    /** 热重载退役：只清按键状态。面板在 App 进程，不受宿主热重载影响，不需要也不该去关它。 */
     static void shutdownForReload() {
-        try {
-            QuickSettingsUi.shutdown();
-        } catch (Throwable ignored) {
-        }
         volUpDown = false;
         volDownDown = false;
     }
 
     /**
-     * 面板里改一个开关：本进程 {@link Config} 字段由 UI 侧即时改掉（下一次 tick 就生效），
-     * 这里把同一键值交回 App 进程的 ConfigProvider 落盘，保证 App 内界面与下次冷启动一致。
-     * 走独立线程，绝不阻塞宿主主线程；失败只写诊断，不影响面板当前状态。
+     * 用显式 Intent 拉起本 App 的快捷设置浮层。
+     *
+     * <p>必须写死包名 + 类名：模块代码跑在快手进程里，{@code new Intent(ctx, Xxx.class)}
+     * 会被解析成「快手 com.smile.gifmaker 包下的 XxxActivity」，直接 ActivityNotFoundException。
+     * 不加 FLAG_ACTIVITY_NEW_TASK，让面板跟随调用者 task，返回键 / 「完成」直接回快手；
+     * CLEAR_TOP 保证连按不会叠出好几层。</p>
      */
-    static void writeKey(final Context ctx, final String key, final boolean on) {
-        final String value = on ? "1" : "0";
-        new Thread(() -> {
-            try {
-                if (ctx == null) {
-                    return;
-                }
-                Bundle b = new Bundle();
-                b.putString(ConfigProvider.KEY_TOKEN, ConfigProvider.TOKEN);
-                b.putString(ConfigProvider.KEY_NAME, key);
-                b.putString(ConfigProvider.KEY_VALUE, value);
-                ctx.getContentResolver().call(
-                        android.net.Uri.parse("content://" + ConfigProvider.AUTHORITY),
-                        ConfigProvider.METHOD_PUT_KEY, null, b);
-                XposedInit.diagForce("QSET write " + key + "=" + value);
-            } catch (Throwable t) {
-                XposedInit.diagForce("QSET write FAILED " + key + ": " + t);
-            }
-        }, "ab-qset-write").start();
+    private static void launch(Activity a) {
+        Intent i = new Intent();
+        i.setPackage("com.android.antiburn");
+        i.setComponent(new ComponentName("com.android.antiburn",
+                "com.android.antiburn.QuickPanelActivity"));
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        a.startActivity(i);
+        XposedInit.diagForce("QSET launch ok");
     }
 }

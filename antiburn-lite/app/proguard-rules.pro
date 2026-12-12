@@ -11,12 +11,8 @@
 # Compose / Miuix 依赖反射读取 @Composable 的元信息与默认参数。
 -keep class kotlin.Metadata { *; }
 
-# v3.8.1：快捷设置面板在宿主进程里用 Class.forName + getMethod("set") 装
-# ViewTree*Owner 三件套，R8 只看得到字符串类名、看不到反射引用，会直接把这三个类裁掉
-# （真机表现：面板弹出即崩 "ClassNotFoundException"）。显式 keep 住，不改名不裁。
--keep class androidx.lifecycle.ViewTreeLifecycleOwner { *; }
--keep class androidx.lifecycle.ViewTreeViewModelStoreOwner { *; }
--keep class androidx.savedstate.ViewTreeSavedStateRegistryOwner { *; }
+# v3.8.2：快捷设置面板已挪回 App 进程的 QuickPanelActivity（ComponentActivity 自带
+# 三件套 owner），宿主进程不再反射装 ViewTree*Owner，v3.8.1 那三条 keep 随之撤销。
 
 # v3.2.3：只做「删除未用代码」，不做改名。
 # 模块内有大量 Class.forName / 字符串类名反射，第三方 UI 库（Miuix 液态玻璃）

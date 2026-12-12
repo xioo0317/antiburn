@@ -49,6 +49,17 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- v3.8.2：快捷设置浮层。快手进程按「音量加 / 减同按」用显式 Intent 拉起，
+             窗口与 COUI Compose 组合都留在本 App 进程，宿主进程只发 Intent。
+             exported 必须对快手 uid 开放；excludeFromRecents / noHistory 保证是瞬态浮层。 -->
+        <activity
+            android:name=".QuickPanelActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.AntiburnLite.QuickPanel" />
+
         <!-- 被 Hook 的视频 App 进程无法直接读 /data/local/tmp（SELinux shell_data_file），
              通过此导出的 provider 读取「应用内镜像」配置文本，设置才能真正生效。 -->
         <provider
