@@ -95,6 +95,8 @@ public final class VideoHideEngine {
     private static final List<View> captionList = new ArrayList<>();
     /** v3.7.8：快手点赞图标隐藏测试专用列表，由 KuaishouHook 提供收集规则。 */
     private static final List<View> ksLikeList = new ArrayList<>();
+    /** v3.7.9：快手视频介绍独立 ID 收集列表（不再复用有遍历缺陷的 captionList）。 */
+    private static final List<View> ksIntroList = new ArrayList<>();
     // ---------- v3.0.7：定向隐藏通道 THH（Targeted Hide Channel，纯加性）----------
     // 与 livePaused / anyEnabled / hideEnabled / showAll 完全并行；只读直播状态当门控，
     // 不写 livePaused、不进相位调度、不进 showAll。四列表各自门控、互不串台。
@@ -1071,6 +1073,7 @@ public final class VideoHideEngine {
             updateRedDots(root);      // :703-705 三探针之后，直播间三区收集之前
             applyLeftDotGuard(root);  // v3.4.32：左上角小圆点按形态兜底（快手）
             updateCaptions(root);
+            updateKsIntros(root);     // v3.7.9：快手视频介绍独立 ID 匹配隐藏
             updateKsLikeIcons(root);   // v3.7.8：快手点赞图标隐藏测试（规则在 KuaishouHook）
             // 直播间专用三区收集。
             // v2.5 修复死锁：旧版先 clear 三个 live list 再调 isLive()，而 isLive()
@@ -2288,6 +2291,7 @@ public final class VideoHideEngine {
             releaseAll(centerPlusList, null);
             releaseAll(redDotList, null);
             releaseAll(captionList, null);
+            releaseAll(ksIntroList, null);
             releaseAll(ksLikeList, null);
             releaseAll(ksLiveTargetList, null);
             releaseAll(dyLiveTargetList, null);
@@ -2306,6 +2310,7 @@ public final class VideoHideEngine {
         centerPlusList.clear();
         redDotList.clear();
         captionList.clear();
+        ksIntroList.clear();
         ksLikeList.clear();
         ksLiveTargetList.clear();
         dyLiveTargetList.clear();
@@ -3048,15 +3053,24 @@ public final class VideoHideEngine {
             }
         }
         // v3.0.6 P3：下方标题栏；开关关 / 直播暂停 / overlay / 红果一律恢复。
-        // v3.7.8：快手改由 KuaishouHook.introEnabled()（视频介绍开关，兼容旧底部字幕键）门控。
-        boolean captionSwitch = isKuaishou
-                ? KuaishouHook.introEnabled() : Config.enableBottomCaption;
-        boolean captionOn = captionSwitch && Config.enableStatus
-                && !isDrama && !videoLivePage
+        // v3.7.9：快手不进本链路，改由下面 ksIntroList 独立 ID 匹配隐藏。
+        boolean captionOn = Config.enableBottomCaption && Config.enableStatus
+                && !isKuaishou && !isDrama && !videoLivePage
                 && !ConfStore.ENGINE_OVERLAY.equals(Config.engine);
         for (View v : captionList) {
             if (captionOn) {
                 hideSmallSafe(v, "caption");
+            } else {
+                showDeep(v);
+            }
+        }
+        // v3.7.9：快手视频介绍独立 ID 匹配隐藏，走幽灵（alpha=0 但可见可点），
+        // 描述文字不发光，但「展开」等点击仍保留；关开关 / 直播 / overlay 一律恢复。
+        boolean ksIntroOn = isKuaishou && KuaishouHook.introEnabled() && Config.enableStatus
+                && !videoLivePage && !ConfStore.ENGINE_OVERLAY.equals(Config.engine);
+        for (View v : ksIntroList) {
+            if (ksIntroOn) {
+                hideGhost(v);
             } else {
                 showDeep(v);
             }
@@ -3432,7 +3446,10 @@ public final class VideoHideEngine {
         for (View v : captionList) {
             showDeep(v);
         }
-        // v3.7.8：快手点赞图标隐藏测试列表接入恢复路径
+        // v3.7.8/v3.7.9：快手点赞图标 / 视频介绍列表接入恢复路径
+        for (View v : ksIntroList) {
+            showDeep(v);
+        }
         for (View v : ksLikeList) {
             showDeep(v);
         }
@@ -6488,8 +6505,7 @@ public final class VideoHideEngine {
             String cls = c.getClass().getSimpleName();
             String id = resName(c);
             boolean hit =
-                    (isKuaishou && KuaishouHook.isIntroId(id))
-                    || (!isVideoApp && !isDrama && "ScrollMentionTextView".equals(cls)
+                    (!isVideoApp && !isDrama && "ScrollMentionTextView".equals(cls)
                             && "desc".equals(id) && "FeedDescParentLayout".equals(pcls))
                     || (isBilibili && "StoryTitleWidget".equals(cls)
                             && "title".equals(id) && "StoryInfoModule".equals(pcls));
@@ -6505,14 +6521,12 @@ public final class VideoHideEngine {
 
     /**
      * rescan 插入点 B 调用。
-     * v3.7.8：快手把「视频介绍」做成独立开关，门控与锚点都放在 KuaishouHook；
-     * 其余 App 仍走全局 enableBottomCaption，行为不变。
+     * v3.7.9：快手不再进本链路（旧 collectCaptions 有遍历缺陷，收不到新版容器里的
+     * element_caption_label），改由 updateKsIntros 独立 ID 收集；抖音 / B站 沿用原行为。
      */
     private static void updateCaptions(ViewGroup root) {
-        boolean captionSwitch = isKuaishou
-                ? KuaishouHook.introEnabled() : Config.enableBottomCaption;
-        boolean allowed = captionSwitch && Config.enableStatus
-                && !isDrama && !videoLivePage;              // 红果不进
+        boolean allowed = !isKuaishou && Config.enableBottomCaption && Config.enableStatus
+                && !isDrama && !videoLivePage;              // 快手、红果不进
         List<View> next = new ArrayList<>();
         if (allowed) {
             collectCaptions(root, next, 0);
@@ -6522,6 +6536,26 @@ public final class VideoHideEngine {
             captionList.clear();
             captionList.addAll(next);
             XposedInit.diag("CAPTION x" + captionList.size());
+        }
+    }
+
+    /**
+     * v3.7.9：快手视频介绍独立 ID 匹配隐藏（收集 + 恢复旧节点 + 提交）。
+     * 全树递归 + 只认 element_caption_label，规则在 KuaishouHook；
+     * 引擎只负责通用列表管理，与点赞走同一套施加方式（幽灵隐藏）。
+     */
+    private static void updateKsIntros(ViewGroup root) {
+        boolean allowed = isKuaishou && KuaishouHook.introEnabled()
+                && Config.enableStatus && !videoLivePage;
+        List<View> next = new ArrayList<>();
+        if (allowed) {
+            KuaishouHook.collectIntros(root, next, 0);
+        }
+        if (!next.equals(ksIntroList)) {
+            releaseAll(ksIntroList, next);
+            ksIntroList.clear();
+            ksIntroList.addAll(next);
+            XposedInit.diag("KSINTRO x" + ksIntroList.size());
         }
     }
 

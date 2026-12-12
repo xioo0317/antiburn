@@ -61,6 +61,41 @@ public final class KuaishouHook {
     }
 
     /**
+     * v3.7.9：视频介绍独立 ID 收集器，与 collectLikeIcons 同款全树递归。
+     *
+     * <p>旧引擎 collectCaptions 有两个遍历缺陷：非 TextView 子节点直接 continue 不递归，
+     * 且递归时把 TextView 传回要求 ViewGroup 的方法，实际只检查第一层。快手新版把
+     * element_caption_label 包在自定义容器里，旧收集器永远收不到 —— 这正是「点赞成功、
+     * 视频介绍失败」的原因。这里改为对任意节点先按 id 判定，再对 ViewGroup 递归全部子节点。</p>
+     *
+     * <p>只认 id（抓树实证三次都是 element_caption_label），不认 text、宽度、坐标这些变量；
+     * 必须是 TextView 叶子，与互动数字 View 天然区分，不踩 isBadgeForbidden 红线。</p>
+     */
+    static void collectIntros(View v, List<View> out, int depth) {
+        if (v == null || out == null || depth > MAX_DEPTH) {
+            return;
+        }
+        if (v instanceof TextView) {
+            try {
+                if (isIntroId(VideoHideEngine.resName(v))) {
+                    if (!out.contains(v)) {
+                        out.add(v);
+                    }
+                    return;   // 命中即止，不收其内部 span / 子 View
+                }
+            } catch (Throwable ignored) {
+                // 单个 View 读 id 失败不影响整棵树
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectIntros(g.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    /**
      * 点赞图标形态校验：id 精确命中 + 近似正方形 + 尺寸落在抓树实测的 54dp 附近 +
      * 贴屏幕右缘。TextView 一律否决（互动数字绝不进本列表）。
      *
