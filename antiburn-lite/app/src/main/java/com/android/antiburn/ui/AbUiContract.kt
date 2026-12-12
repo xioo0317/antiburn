@@ -249,6 +249,8 @@ internal object AbCatalog {
             BoolSpec("角落按钮", "", { it.enableKsCorner }, { s, v -> s.copy(enableKsCorner = v) }),
             BoolSpec("直播圈选内容", "", { it.enableKsLiveHits }, { s, v -> s.copy(enableKsLiveHits = v) }),
             BoolSpec("feed 圈选内容", "", { it.enableKsFeedHits }, { s, v -> s.copy(enableKsFeedHits = v) }),
+            BoolSpec("视频介绍", "作品描述行；按 element_caption_label 精确匹配", { it.enableKsIntro }, { s, v -> s.copy(enableKsIntro = v) }),
+            BoolSpec("点赞", "隐藏测试；按 like_icon 精确匹配，看不见但点得到", { it.enableKsLike }, { s, v -> s.copy(enableKsLike = v) }),
             BoolSpec("底部字幕", "", { it.enableBottomCaption }, { s, v -> s.copy(enableBottomCaption = v) }),
             BoolSpec("右侧操作栏", "", { it.enableRightActions }, { s, v -> s.copy(enableRightActions = v) }),
             BoolSpec("红点", "", { it.enableRedDot }, { s, v -> s.copy(enableRedDot = v) }),

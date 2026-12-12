@@ -1,0 +1,124 @@
+package com.android.antiburn;
+
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import com.android.antiburn.compat.callbacks.XC_LoadPackage;
+
+import java.util.List;
+
+/**
+ * 快手专属入口与规则（v3.7.8 文件拆分，「App 拼音 + Hook.java」命名）。
+ *
+ * <p>快手不再寄生在 DouyinHook.java 里：本文件是快手被注入时的唯一入口，
+ * 也是快手专属 id 白名单、形态校验、收集规则的归属地。共用的几何识别 /
+ * 周期相位 / 悬浮球 / 诊断 / 隐藏施加仍在 {@link VideoHideEngine} 一份，
+ * 引擎按 VideoApps.Kind 一次性读到本文件的规则，不在主链路散落 isKuaishou 判断。</p>
+ *
+ * <p>锚点来自用户抓树实证（快手 com.smile.gifmaker）：</p>
+ * <ul>
+ *   <li>作品介绍：{@code element_caption_label}，TextView，屏幕底部 y≈643~700dp，
+ *       text 与宽度随视频变化，故只认 id 不认文本；</li>
+ *   <li>点赞：{@code like_icon}，android.view.View，54×54dp，贴右缘 x≈301dp，
+ *       text 空、clickable=false，是纯图标不是互动数字。</li>
+ * </ul>
+ *
+ * <p>两个锚点都是快手自定义 id、语义明确，与点赞/评论/收藏的互动数字不同名，
+ * 不会踩 {@code isBadgeForbidden} 红线。</p>
+ */
+public final class KuaishouHook {
+
+    /** 作品介绍（视频描述行）锚点。 */
+    private static final String ID_INTRO = "element_caption_label";
+    /** 点赞图标锚点。 */
+    private static final String ID_LIKE = "like_icon";
+    private static final int MAX_DEPTH = 32;
+
+    private KuaishouHook() {
+    }
+
+    /** 由 XposedInit 的 VideoApps.Kind.KUAISHOU 分支单独调用。 */
+    static void init(XC_LoadPackage.LoadPackageParam lpparam) {
+        VideoHideEngine.init(lpparam);
+    }
+
+    /**
+     * 「视频介绍」开关。兼容旧的全局「底部字幕」开关：老用户没点过新开关时，
+     * 原来打开的 enable_bottom_caption 对快手依旧生效，升级不掉功能。
+     */
+    static boolean introEnabled() {
+        return Config.enableKsIntro || Config.enableBottomCaption;
+    }
+
+    /** 「点赞」隐藏测试开关，默认关。 */
+    static boolean likeEnabled() {
+        return Config.enableKsLike;
+    }
+
+    static boolean isIntroId(String id) {
+        return ID_INTRO.equals(id);
+    }
+
+    /**
+     * 点赞图标形态校验：id 精确命中 + 近似正方形 + 尺寸落在抓树实测的 54dp 附近 +
+     * 贴屏幕右缘。TextView 一律否决（互动数字绝不进本列表）。
+     *
+     * @param swDp 屏幕宽度 dp，&lt;=0 时跳过右缘校验
+     */
+    static boolean isLikeIcon(View v, String id, int swDp) {
+        if (v == null || !ID_LIKE.equals(id) || v instanceof TextView) {
+            return false;
+        }
+        int w = v.getWidth();
+        int h = v.getHeight();
+        if (w <= 0 || h <= 0) {
+            return false;
+        }
+        float density = v.getResources().getDisplayMetrics().density;
+        if (density <= 0f) {
+            return false;
+        }
+        float wdp = w / density;
+        float hdp = h / density;
+        if (wdp < 36f || wdp > 80f || hdp < 36f || hdp > 80f) {
+            return false;
+        }
+        if (Math.abs(wdp - hdp) > 12f) {
+            return false;
+        }
+        if (swDp <= 0) {
+            return true;
+        }
+        int[] loc = new int[2];
+        try {
+            v.getLocationOnScreen(loc);
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return (loc[0] / density) > swDp * 0.72f;
+    }
+
+    /** 全树收集快手点赞图标。只收命中锚点的叶子，不收父容器、不收互动数字。 */
+    static void collectLikeIcons(View v, List<View> out, int depth, int swDp) {
+        if (v == null || out == null || depth > MAX_DEPTH) {
+            return;
+        }
+        try {
+            if (isLikeIcon(v, VideoHideEngine.resName(v), swDp)) {
+                if (!out.contains(v)) {
+                    out.add(v);
+                }
+                return;
+            }
+        } catch (Throwable ignored) {
+            // 单个 View 读 id 失败不影响整棵树
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectLikeIcons(g.getChildAt(i), out, depth + 1, swDp);
+            }
+        }
+    }
+}

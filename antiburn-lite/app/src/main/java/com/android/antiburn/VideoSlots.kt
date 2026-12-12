@@ -36,6 +36,8 @@ internal object VideoSlots {
     const val FEED_PICK = "圈选隐藏（刷视频）"
     const val HINT_TEXT = "文案引导"
     const val INFO_BLOCK = "信息区与底部导航"
+    const val INTRO = "视频介绍"
+    const val LIKE = "点赞"
 
     /** 抖音：10 项，全部是已验证能力。 */
     val DOUYIN: List<RegionSlot> = listOf(
@@ -94,6 +96,11 @@ internal object VideoSlots {
             { it.enableKsLiveHits }, { s, v -> s.copy(enableKsLiveHits = v) }),
         RegionSlot("ks.feedPick", FEED_PICK, "只藏全屏观看 / AI 提示等静态元素，互动数字绝不藏",
             { it.enableKsFeedHits }, { s, v -> s.copy(enableKsFeedHits = v) }),
+        // v3.7.8：快手专属两项，规则与形态校验在 KuaishouHook.java
+        RegionSlot("ks.intro", INTRO, "作品描述行；按 element_caption_label 精确匹配",
+            { it.enableKsIntro }, { s, v -> s.copy(enableKsIntro = v) }),
+        RegionSlot("ks.like", LIKE, "点赞图标隐藏测试；幽灵隐藏，看不见但点得到",
+            { it.enableKsLike }, { s, v -> s.copy(enableKsLike = v) }),
     )
 
     /**

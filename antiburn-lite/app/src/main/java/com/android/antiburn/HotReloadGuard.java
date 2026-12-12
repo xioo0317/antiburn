@@ -25,7 +25,7 @@ final class HotReloadGuard {
         } catch (Throwable ignored) {
         }
         try {
-            DouyinHook.shutdownForReload();
+            VideoHideEngine.shutdownForReload();
         } catch (Throwable ignored) {
         }
         try {

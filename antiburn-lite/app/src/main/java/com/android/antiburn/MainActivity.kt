@@ -295,6 +295,10 @@ data class AbState(
     val enableDramaInfoHits: Boolean = false,
     /** v3.4.24：抖音右下角静音喇叭，纯图形无文字，单独一个开关。 */
     val enableDyMute: Boolean = false,
+    /** v3.7.8：快手「视频介绍」（element_caption_label）独立开关，规则在 KuaishouHook。 */
+    val enableKsIntro: Boolean = false,
+    /** v3.7.8：快手「点赞」隐藏测试开关（like_icon 幽灵隐藏），默认关。 */
+    val enableKsLike: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -374,6 +378,8 @@ private val AbStateSaver = listSaver(
             s.statusNotifyHide,
             // v3.5.9：索引 57，深色跟随
             s.eyeDarkFollow,
+            // v3.7.8：索引 58/59，快手视频介绍 / 点赞，纯追加不动旧索引
+            s.enableKsIntro, s.enableKsLike,
         )
     },
     restore = { l: List<Any> ->
@@ -463,6 +469,9 @@ private val AbStateSaver = listSaver(
                 ksDotGuard = Bool(55),
                 // v3.5.9：索引 57，深色跟随（缺项按 true）
                 eyeDarkFollow = Bool(57, true),
+                // v3.7.8：索引 58/59，旧 Bundle 缺项由 getOrNull 兜底 false
+                enableKsIntro = Bool(58),
+                enableKsLike = Bool(59),
             )
         }
     },
@@ -575,6 +584,9 @@ object AbConf {
             enableDramaInfoHits = b(map["enable_drama_info_hits"]),
             // v3.4.24：缺键默认 false，老配置升级后行为不变
             enableDyMute = b(map["enable_dy_mute"]),
+            // v3.7.8：快手两个专属开关，缺键默认 false
+            enableKsIntro = b(map["enable_ks_intro"]),
+            enableKsLike = b(map["enable_ks_like"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -671,6 +683,9 @@ object AbConf {
         lines["enable_drama_info_hits"] = if (s.enableDramaInfoHits) "1" else "0"
         // v3.4.24：抖音静音喇叭
         lines["enable_dy_mute"] = if (s.enableDyMute) "1" else "0"
+        // v3.7.8：快手视频介绍 / 点赞
+        lines["enable_ks_intro"] = if (s.enableKsIntro) "1" else "0"
+        lines["enable_ks_like"] = if (s.enableKsLike) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -764,6 +779,9 @@ object AbConf {
         putB("enable_ks_feed_hits", old.enableKsFeedHits, new.enableKsFeedHits)
         putB("enable_drama_info_hits", old.enableDramaInfoHits, new.enableDramaInfoHits)
         putB("enable_dy_mute", old.enableDyMute, new.enableDyMute)
+        // v3.7.8：diffOf 与 save 共用同一份 key 集合
+        putB("enable_ks_intro", old.enableKsIntro, new.enableKsIntro)
+        putB("enable_ks_like", old.enableKsLike, new.enableKsLike)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {

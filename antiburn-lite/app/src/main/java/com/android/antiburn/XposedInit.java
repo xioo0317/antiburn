@@ -401,7 +401,7 @@ public class XposedInit implements IXposedHookLoadPackage {
             diagForce("INJECTED Drama process=" + proc + " pkg=" + pkg);
             Log.i(TAG, "loaded into Hongguo Drama, starting...");
             try {
-                DouyinHook.init(lpparam);
+                HongguoHook.init(lpparam);
             } catch (Throwable t) {
                 Log.e(TAG, "drama init failed", t);
                 diagForce("INIT FAILED Drama: " + Log.getStackTraceString(t));
@@ -414,7 +414,7 @@ public class XposedInit implements IXposedHookLoadPackage {
             diagForce("INJECTED Kuaishou process=" + proc + " pkg=" + pkg + " stage=2 hide-ready");
             Log.i(TAG, "loaded into Kuaishou, hiding enabled (stage 2)...");
             try {
-                DouyinHook.init(lpparam);
+                KuaishouHook.init(lpparam);
             } catch (Throwable t) {
                 Log.e(TAG, "kuaishou hook init failed", t);
                 diagForce("INIT FAILED Kuaishou: " + Log.getStackTraceString(t));
@@ -430,7 +430,7 @@ public class XposedInit implements IXposedHookLoadPackage {
             diagForce("INJECTED Bilibili process=" + proc + " pkg=" + pkg + " stage=2 hide-ready");
             Log.i(TAG, "loaded into Bilibili, hiding enabled (stage 2)...");
             try {
-                DouyinHook.init(lpparam);
+                BilibiliHook.init(lpparam);
             } catch (Throwable t) {
                 Log.e(TAG, "bilibili hook init failed", t);
                 diagForce("INIT FAILED Bilibili: " + Log.getStackTraceString(t));
