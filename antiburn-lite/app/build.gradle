@@ -15,8 +15,8 @@ android {
         applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
-        versionCode 209
-        versionName "3.8.0"
+        versionCode 210
+        versionName "3.8.1"
     }
 
     compileOptions {
@@ -111,6 +111,7 @@ dependencies {
     implementation 'io.github.itoseo:coui-icons:17.0.0'
 
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+
 
     // LSPosed/Xposed API（仅编译期）：SystemUI/抖音/红果 Hook 引擎
     compileOnly 'io.github.libxposed:api:102.0.0'

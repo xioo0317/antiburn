@@ -125,6 +125,9 @@ public final class KuaishouHook {
     /** 由 XposedInit 的 VideoApps.Kind.KUAISHOU 分支单独调用。 */
     static void init(XC_LoadPackage.LoadPackageParam lpparam) {
         VideoHideEngine.init(lpparam);
+        // v3.8.1：快捷设置只用快手做测试 —— 音量加/减同时按下唤出 COUI 面板。
+        // 开关在功能页「快手 › 快捷设置」，关闭时 QuickSettings 不抢任何按键。
+        QuickSettings.init(lpparam);
     }
 
     /**

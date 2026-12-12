@@ -88,6 +88,24 @@ public final class ConfigProvider extends ContentProvider {
     /** Provider 是 exported 的：要求调用方带模块内约定的 token，防止任意 App 读走配置全文 */
     public static final String KEY_TOKEN = "token";
     public static final String TOKEN = "antiburn-hook-v25";
+    /**
+     * v3.8.1：快手「快捷设置」面板的回写通道。
+     *
+     * <p>面板跑在<b>被注入的宿主进程</b>里，那里写不了应用内镜像、也不该直接碰
+     * /data/local/tmp（SELinux 限制 + su 阻塞 Binder 线程）。改由本 Provider 在 App 进程
+     * 代写：只放行面板实际用到的白名单键，值限制为 "0"/"1"，避免 exported provider
+     * 变成任意写配置的入口。</p>
+     */
+    public static final String METHOD_PUT_KEY = "antiburn_put_key";
+    public static final String KEY_NAME = "key";
+    public static final String KEY_VALUE = "value";
+    /** 面板可写的键：与 QuickSettingsUi 的开关项一一对应。 */
+    private static final java.util.Set<String> WRITABLE_KEYS = new java.util.HashSet<>(
+            java.util.Arrays.asList(
+                    "enable_kuaishou", "enable_ks_right", "enable_ks_top",
+                    "enable_ks_bottom", "enable_ks_corner", "enable_ks_intro",
+                    "enable_ks_like", "enable_bottom_caption",
+                    "enable_ks_quick_settings"));
     /** 注入痕迹存储：key = douyin / drama / kuaishou / bilibili，value = 最近一次见到注入的时间戳 */
     public static final String INJECT_PREFS = "antiburn_inject";
 
@@ -196,6 +214,19 @@ public final class ConfigProvider extends ContentProvider {
                 noteInject(line);
             }
             return null;
+        }
+        // v3.8.1：快捷设置面板在宿主进程里改开关，交回 App 进程落盘。
+        if (METHOD_PUT_KEY.equals(method)) {
+            String key = extras.getString(KEY_NAME);
+            String value = extras.getString(KEY_VALUE);
+            if (key == null || !WRITABLE_KEYS.contains(key)
+                    || !"0".equals(value) && !"1".equals(value)) {
+                return null;
+            }
+            boolean ok = ConfStore.update(key, value);
+            Bundle r = new Bundle();
+            r.putBoolean("ok", ok);
+            return r;
         }
         if (METHOD_PUT_SELF.equals(method)) {
             try {

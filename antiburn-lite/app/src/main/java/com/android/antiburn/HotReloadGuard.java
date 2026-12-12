@@ -19,6 +19,10 @@ final class HotReloadGuard {
     /** 只由 LibXposedEntry.onHotReloading 在旧一代里调用；任何一步失败都不能阻断热重载。 */
     static void shutdown() {
         try {
+            QuickSettings.shutdownForReload();
+        } catch (Throwable ignored) {
+        }
+        try {
             VideoHideEngine.shutdownForReload();
         } catch (Throwable ignored) {
         }

@@ -283,6 +283,8 @@ data class AbState(
     val enableKsIntro: Boolean = false,
     /** v3.7.8：快手「点赞」隐藏测试开关（like_icon 幽灵隐藏），默认关。 */
     val enableKsLike: Boolean = false,
+    /** v3.8.1：快手「快捷设置」开关，音量加/减同时按下唤出面板。 */
+    val enableKsQuickSettings: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -354,6 +356,8 @@ private val AbStateSaver = listSaver(
             s.eyeDarkFollow,
             // v3.7.8：索引 58/59，快手视频介绍 / 点赞，纯追加不动旧索引
             s.enableKsIntro, s.enableKsLike,
+            // v3.8.1：索引 60，纯追加不动旧索引
+            s.enableKsQuickSettings,
         )
     },
     restore = { l: List<Any> ->
@@ -446,6 +450,8 @@ private val AbStateSaver = listSaver(
                 // v3.7.8：索引 58/59，旧 Bundle 缺项由 getOrNull 兜底 false
                 enableKsIntro = Bool(58),
                 enableKsLike = Bool(59),
+                // v3.8.1：索引 60
+                enableKsQuickSettings = Bool(60),
             )
         }
     },
@@ -559,6 +565,7 @@ object AbConf {
             // v3.7.8：快手两个专属开关，缺键默认 false
             enableKsIntro = b(map["enable_ks_intro"]),
             enableKsLike = b(map["enable_ks_like"]),
+            enableKsQuickSettings = b(map["enable_ks_quick_settings"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -658,6 +665,7 @@ object AbConf {
         // v3.7.8：快手视频介绍 / 点赞
         lines["enable_ks_intro"] = if (s.enableKsIntro) "1" else "0"
         lines["enable_ks_like"] = if (s.enableKsLike) "1" else "0"
+        lines["enable_ks_quick_settings"] = if (s.enableKsQuickSettings) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -754,6 +762,8 @@ object AbConf {
         // v3.7.8：diffOf 与 save 共用同一份 key 集合
         putB("enable_ks_intro", old.enableKsIntro, new.enableKsIntro)
         putB("enable_ks_like", old.enableKsLike, new.enableKsLike)
+        // v3.8.1
+        putB("enable_ks_quick_settings", old.enableKsQuickSettings, new.enableKsQuickSettings)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {

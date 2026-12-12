@@ -21,7 +21,7 @@ import java.util.Set;
  * <ul>
  *   <li>包名路由：抖音 / 红果 / 快手 / B站 的渠道包与变体必须归到正确 Kind，否则
  *       {@code XposedInit} 会把 B站当抖音、把红果当抖音，用错开关；</li>
- *   <li>设置语义：名单 white/black/off、引擎 lsposed/overlay、总开关和自身豁免必须与 Hook 侧一致。</li>
+ *   <li>设置语义：v3.8.0 起名单 / 引擎门控已删，改测动态作用域与纯加性配置的旧键兼容。</li>
  * </ul>
  */
 @RunWith(RobolectricTestRunner.class)
@@ -96,70 +96,11 @@ public class VideoSettingsSandboxTest {
 
     // ------------------------------------------------------------------ 通用设置语义
 
-    @Test
-    public void masterSwitchOffStopsEverythingEvenInBlackMode() {
-        Config.enableStatus = false;
-        Config.listMode = ConfStore.MODE_BLACK;
-        Config.list = set("com.ss.android.ugc.aweme");
-        Config.engine = ConfStore.ENGINE_LSPOSED;
-        assertFalse(Config.shouldIntervene("com.ss.android.ugc.aweme"));
-        assertFalse(Config.shouldIntervene("tv.danmaku.bili"));
-    }
 
-    @Test
-    public void whiteModeExemptsOnlyListedPackage() {
-        Config.enableStatus = true;
-        Config.listMode = ConfStore.MODE_WHITE;
-        Config.list = set("com.ss.android.ugc.aweme");
-        Config.engine = ConfStore.ENGINE_LSPOSED;
-        assertFalse(Config.shouldIntervene("com.ss.android.ugc.aweme"));
-        assertTrue(Config.shouldIntervene("com.smile.gifmaker"));
-        assertTrue(Config.shouldIntervene("com.phoenix.read"));
-    }
 
-    @Test
-    public void blackModeTakesOnlyListedAndEmptyFallsBackToAll() {
-        Config.enableStatus = true;
-        Config.engine = ConfStore.ENGINE_LSPOSED;
-        Config.listMode = ConfStore.MODE_BLACK;
-        Config.list = set("com.kuaishou.nebula");
-        assertTrue(Config.shouldIntervene("com.kuaishou.nebula"));
-        assertFalse(Config.shouldIntervene("tv.danmaku.bili"));
 
-        Config.list = new HashSet<>();
-        assertTrue("黑名单空集不能变成全部豁免", Config.shouldIntervene("tv.danmaku.bili"));
-    }
 
-    @Test
-    public void offModeIgnoresListAndAlwaysIntervenes() {
-        Config.enableStatus = true;
-        Config.engine = ConfStore.ENGINE_LSPOSED;
-        Config.listMode = ConfStore.MODE_OFF;
-        Config.list = set("tv.danmaku.bili");
-        assertTrue(Config.shouldIntervene("tv.danmaku.bili"));
-    }
 
-    @Test
-    public void ownSettingsUiIsAlwaysExempt() {
-        Config.enableStatus = true;
-        Config.engine = ConfStore.ENGINE_LSPOSED;
-        Config.listMode = ConfStore.MODE_OFF;
-        Config.list = new HashSet<>();
-        assertFalse(Config.shouldIntervene("com.android.antiburn"));
-        assertFalse(Config.shouldIntervene("com.android.antiburn:remote"));
-    }
-
-    @Test
-    public void overlayEngineMakesHookYieldForEveryVideoApp() {
-        Config.enableStatus = true;
-        Config.listMode = ConfStore.MODE_OFF;
-        Config.list = new HashSet<>();
-        Config.engine = ConfStore.ENGINE_OVERLAY;
-        assertFalse(Config.shouldIntervene("com.ss.android.ugc.aweme"));
-        assertFalse(Config.shouldIntervene("com.phoenix.read"));
-        assertFalse(Config.shouldIntervene("com.smile.gifmaker"));
-        assertFalse(Config.shouldIntervene("tv.danmaku.bili"));
-    }
 
     @Test
     public void listModeNormalizationCoversLegacyAliases() {
@@ -223,12 +164,24 @@ public class VideoSettingsSandboxTest {
         assertTrue(d.contains("enable_bilibili=0"));
     }
 
+
+
+    // ------------------------------------------------------------------ v3.8.x 现行语义
+
     @Test
-    public void listRulesFallbackStateMatchesDocs() {
-        assertTrue(ListRules.isFallbackAll(ConfStore.MODE_WHITE, new HashSet<>()));
-        assertTrue(ListRules.isFallbackAll(ConfStore.MODE_BLACK, new HashSet<>()));
-        assertTrue(ListRules.isFallbackAll(ConfStore.MODE_OFF, set("com.foo")));
-        assertFalse(ListRules.isFallbackAll(ConfStore.MODE_WHITE, set("com.foo")));
+    public void dynamicScopeNeedsNoListGate() {
+        // v3.8.0：生效名单与运行引擎整条链路已删，由 LSPosed 动态作用域决定注不注入；
+        // 旧字段只为兼容旧 conf 保留，Config 不再有 shouldIntervene 门控。
+        String d = ConfStore.defaultContent();
+        assertTrue(d.contains("ui_style=coloros"));
+        assertEquals(ConfStore.ENGINE_LSPOSED, ConfStore.normEngine(null));
+    }
+
+    @Test
+    public void quickSettingsKeyIsAdditiveAndOffByDefault() {
+        // v3.8.1：功能页「快手 › 快捷设置」开关，默认关，纯加性不碰任何旧键。
+        assertTrue(ConfStore.defaultContent().contains("enable_ks_quick_settings=0"));
+        assertFalse(Config.enableKsQuickSettings);
     }
 
     private static Set<String> set(String... items) {

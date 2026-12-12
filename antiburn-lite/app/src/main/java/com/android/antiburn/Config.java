@@ -82,6 +82,8 @@ public final class Config {
     public static volatile boolean enableKsIntro = false;
     /** v3.7.8：快手「点赞」隐藏测试开关（like_icon，幽灵隐藏）。默认关，纯加性。 */
     public static volatile boolean enableKsLike = false;
+    /** v3.8.1：快手「快捷设置」——音量加/减同时按下唤出 COUI 面板。默认关，纯加性。 */
+    public static volatile boolean enableKsQuickSettings = false;
     public static volatile boolean enablePoem = false;
     /** v3.4.25：默认开启——球是「用户发现隐藏区域」的唯一入口，默认关等于没人知道。 */
     public static volatile boolean enableBall = true;
@@ -699,6 +701,7 @@ public final class Config {
                 + " v307=" + bits(enableKsLiveHits, enableDyLiveHits,
                         enableKsFeedHits, enableDramaInfoHits)
                 + " v308=" + bits(enableDyMute)
+                + " v381=" + bits(enableKsQuickSettings)
                 + " ver=" + BuildConfig.VERSION_NAME + staleTag());
     }
 
@@ -844,6 +847,8 @@ public final class Config {
         boolean dym = enableDyMute;
         // v3.7.8：快手两个专属开关，缺键沿用旧值（默认 false）
         boolean ksi = enableKsIntro, kslk = enableKsLike;
+        // v3.8.1：快手快捷设置开关，缺键沿用旧值（默认 false）
+        boolean ksqs = enableKsQuickSettings;
         boolean live = enableLive, poem = enablePoem, ball = enableBall;
         boolean ic = enableIcon, lg = enableLog;
         boolean ao = enableAppOverlay;
@@ -937,6 +942,7 @@ public final class Config {
                 case "enable_dy_mute":        dym = "1".equals(v); break;
                 case "enable_ks_intro":       ksi = "1".equals(v); break;
                 case "enable_ks_like":        kslk = "1".equals(v); break;
+                case "enable_ks_quick_settings": ksqs = "1".equals(v); break;
                 // v2.7.1 旧键迁移：新独立键存在时一律优先，与键在文件中的先后顺序无关。
                 // 旧键先于新键出现时由后面的新键覆盖；旧键后出现时在这里跳过。
                 case "enable_video_right":
@@ -1067,6 +1073,8 @@ public final class Config {
         // v3.7.8：快手专属两开关回写
         enableKsIntro = ksi;
         enableKsLike = kslk;
+        // v3.8.1
+        enableKsQuickSettings = ksqs;
         enableLive = live;
         enablePoem = poem;
         enableBall = ball;
