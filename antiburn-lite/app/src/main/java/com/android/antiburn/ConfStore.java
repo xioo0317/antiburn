@@ -202,11 +202,8 @@ public final class ConfStore {
         sb.append("enable_ball=0\n");
         sb.append("enable_log=0\n");
         sb.append("enable_icon=0\n");
-        // v2.7.4：默认界面方案按机型识别（魅族 → flyme）。配置文件里已有 ui_style 时
-        // 一律以用户保存的值为准，这里只决定「全新安装、还没保存过」的初始值。
-        sb.append("ui_style=").append(UiStyle.detect(
-                android.os.Build.MANUFACTURER, android.os.Build.BRAND,
-                android.os.Build.DISPLAY, android.os.Build.PRODUCT)).append("\n");
+        // v3.8.0：厂商适配已移除，只保留 ColorOS 配色；旧 conf 的 ui_style 键仍可读取。
+        sb.append("ui_style=coloros\n");
         sb.append("enable_douyin_top=0\n");
         sb.append("enable_douyin_bottom=0\n");
         sb.append("enable_douyin_like=0\n");
@@ -247,7 +244,7 @@ public final class ConfStore {
         // v2.8.2 稳定版：应用内固定区域兜底遮盖，默认开。
         // 与引擎选择无关：即使 LSPosed 没把模块注入目标视频 App 进程（真机日志实证），
         // 只要无障碍服务连着，右侧按钮列 / 顶部标题 / 底部导航就能周期变黑。
-        // 已有配置缺这个键时，BurnInMaskService.Cfg 同样按 true 处理，升级即生效。
+        // 历史注释：该项曾由无障碍引擎消费，v3.8.0 起只保留键兼容。
         // v3.0.16：应用内遮盖默认开 —— 仅无障碍（overlay）引擎生效。
         // 免 root 没有位置微移，这是保护抖音/红果/快手/B站固定区域的唯一通道；
         // LSPosed 引擎下 Hook 侧仍强制不铺黑（Config.ao=false），两套互不干扰。
@@ -1517,79 +1514,6 @@ public final class ConfStore {
                 + LOG_DIR_FALLBACK + "/antiburn.log\" 2>/dev/null");
     }
 
-    /**
-     * v2.8.3：无障碍服务到底有没有开。
-     *
-     * <p>真机日志里连一条 {@code MASK} 都没有，说明服务从未连上 —— 但旧版日志
-     * 里没有任何字段能表达这件事，用户只能看到「兜底开关是开的、就是没反应」。
-     * 这里直接读系统设置，把结论写进日志。</p>
-     */
-    public static boolean a11yEnabled(android.content.Context ctx) {
-        try {
-            String s = android.provider.Settings.Secure.getString(
-                    ctx.getContentResolver(), "enabled_accessibility_services");
-            if (s == null || s.isEmpty()) {
-                return false;
-            }
-            String cls = BurnInMaskService.class.getName();
-            return s.contains(cls) || s.contains("com.android.antiburn");
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    /**
-     * v2.8.3：用 root 直接把本应用的无障碍服务写进系统设置。
-     *
-     * <p>真机日志连续多版零 {@code MASK} 行，说明无障碍服务从来没连上过 ——
-     * 用户手里其实一直有 root，只是没人告诉他要另外去设置里开一个开关。
-     * 这里用 {@code settings put secure enabled_accessibility_services} 直接开，
-     * 保留列表里其它应用的服务，只追加本应用这一项，并把 accessibilty_enabled 置 1。</p>
-     *
-     * <p>只影响本应用自己的服务，不改任何第三方应用；用户随时可在系统设置里关掉。</p>
-     */
-    public static boolean enableA11yByRoot(android.content.Context ctx) {
-        try {
-            if (ctx == null || !hasRoot()) {
-                return false;
-            }
-            String comp = ctx.getPackageName() + "/" + BurnInMaskService.class.getName();
-            String cur = execSuCapture("settings get secure enabled_accessibility_services");
-            String merged = mergeA11yList(cur, comp);
-            String cmd = "settings put secure enabled_accessibility_services '" + merged + "'; "
-                    + "settings put secure accessibility_enabled 1; true";
-            boolean ok = execSu(cmd);
-            appendRaw(System.currentTimeMillis() + " [app/self] A11Y "
-                    + (ok ? "auto-enabled" : "enable FAILED")
-                    + " svc=" + comp + " list=" + merged);
-            return ok;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    /** 纯函数：把本应用服务并进已有的无障碍服务列表，去掉 "null" 与重复项。 */
-    static String mergeA11yList(String cur, String comp) {
-        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
-        if (cur != null) {
-            for (String p : cur.trim().split(":")) {
-                String t = p.trim();
-                if (!t.isEmpty() && !"null".equals(t)) {
-                    set.add(t);
-                }
-            }
-        }
-        set.add(comp);
-        StringBuilder sb = new StringBuilder();
-        for (String t : set) {
-            if (sb.length() > 0) {
-                sb.append(':');
-            }
-            sb.append(t);
-        }
-        return sb.toString();
-    }
-
     /** v3.4.36：logLine 去重窗口与上次内容（真机 68 秒内 6 条一模一样的 LSPDB 行）。 */
     private static volatile String lastLogMsg = "";
     private static volatile long lastLogAt = 0L;
@@ -1616,24 +1540,9 @@ public final class ConfStore {
         appendRaw(now + " [app/self] " + msg + tail);
     }
 
-    /**
-     * v2.8.3：App 启动时写一次完整自检（SELF + A11Y）。
-     *
-     * <p>放在启动而不是只放在「导出日志」里，是因为用户抓日志往往直接把
-     * {@code antiburn.log} 拷走，根本不会点导出按钮，旧版的 SELF 就永远看不到。</p>
-     */
+    /** 导出日志时写一次配置自检（v3.8.0：不再探测无障碍服务，那条引擎已移除）。 */
     public static void logSelfCheck(android.content.Context ctx) {
         try {
-            boolean a11y = a11yEnabled(ctx);
-            if (!a11y) {
-                // 有 root 就直接把服务开起来：这条通道没开，应用内兜底等于没装。
-                if (enableA11yByRoot(ctx)) {
-                    a11y = a11yEnabled(ctx);
-                }
-            }
-            appendRaw(System.currentTimeMillis() + " [app/self] A11Y enabled=" + (a11y ? 1 : 0)
-                    + " svc=" + (a11y ? "on" : "off")
-                    + (a11y ? "" : " hint=无障碍服务未开启，「应用内区域兜底」不会生效"));
             appendSelfCheck();
         } catch (Throwable ignored) {
         }
@@ -1792,9 +1701,7 @@ public final class ConfStore {
             if (p.isEmpty()) {
                 continue;
             }
-            if ("com.android.systemui".equals(p)) {
-                hits.add("sysui");
-            } else if ("com.android.antiburn".equals(p)) {
+            if ("com.android.antiburn".equals(p)) {
                 hits.add("self");
             } else if ("system".equals(p)) {
                 hits.add("sys");
@@ -2061,29 +1968,6 @@ public final class ConfStore {
     public static void invalidateRootCache() {
         rootCheckedAt = 0L;
         rootCached = false;
-    }
-
-    /**
-     * 重启 SystemUI，让刚保存的配置立刻重新注入生效。
-     * SystemUI 是 persistent 进程，被 kill 后系统会立刻自动拉起，状态栏会短暂重绘。
-     *
-     * 用 pkill -f 搭配「方括号正则」：命令行里写的是 com[.]android[.]systemui，
-     * 正则能匹配进程名 com.android.systemui，但字符串本身不含该明文，
-     * 因此不会把执行这条命令的 su shell 自己也杀掉（经典自杀陷阱）。
-     * killall 按 comm 匹配（内核截断 15 字符），只作为没有 pkill 的 ROM 的兜底。
-     * 不用 am force-stop：会把 SystemUI 置为 stopped 状态，反而可能不自动恢复。
-     */
-    public static boolean restartSystemUi() {
-        String[] cmds = {
-                "pkill -f 'com[.]android[.]systemui' 2>/dev/null",
-                "killall com.android.systemui 2>/dev/null",
-        };
-        for (String cmd : cmds) {
-            if (execSu(cmd)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**

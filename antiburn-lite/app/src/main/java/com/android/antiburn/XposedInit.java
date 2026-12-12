@@ -13,8 +13,7 @@ import com.android.antiburn.compat.XposedBridge;
 import com.android.antiburn.compat.callbacks.XC_LoadPackage;
 
 /**
- * LSPosed 模块入口
- *  - com.android.systemui：状态栏 / 导航栏周期透明化
+ * LSPosed 模块入口（v3.8.0：仅四个短视频 App，系统 UI 状态栏适配链路已整体移除）
  *  - com.ss.android.ugc.aweme（抖音）：视频页各区域周期透明化
  *  - com.phoenix.read*（红果短剧）：复用抖音区域逻辑，另含「左滑查看详情」文本识别
  *  - com.smile.gifmaker（快手）、tv.danmaku.bili（B站）：v2.6.8 正式接入，
@@ -368,25 +367,7 @@ public class XposedInit implements IXposedHookLoadPackage {
         // （真机实证：抖音 com.ss.android.ugc.aweme.mobile、B站 com.bilibili.app.in）
         // 此前被精确 equals 漏掉，LSPosed 不注入这些进程，App 内分区隐藏 100% 失效。
         VideoApps.Kind kind = VideoApps.of(pkg);
-        if ("com.android.systemui".equals(pkg)) {
-            diagForce("INJECTED SystemUI process=" + proc);
-            // v2.8.2「改日志」：一次性写清这一版要靠什么判断「有没有注入」。
-            // 真机日志里若只有 INJECTED SystemUI、没有对应视频 App 的 INJECTED /
-            // HOOK-ATTACH，就说明 LSPosed 没把模块注入那些进程，DouyinHook 整条链
-            // 跑不到，真隐藏必然失效 —— 此时去看导出日志末尾的 SELF 汇总行与 MASK 行。
-            diagForce("SCOPE ver=" + BuildConfig.VERSION_NAME
-                    + " targets=douyin,phoenix.read,kuaishou,bilibili"
-                    + " hint=视频App进程需出现 INJECTED <app> 或 HOOK-ATTACH；没有就说明 LSPosed 作用域没勾，去「功能 › 通用 › 作用域自检」");
-            Log.i(TAG, "loaded into SystemUI, starting...");
-            try {
-                Controller.init(lpparam);
-                // 自换代码基线：记下这一代来自哪次更新，之后每 20s 对比一次安装时间
-                SelfReload.arm(XposedBridge.currentModule());
-            } catch (Throwable t) {
-                Log.e(TAG, "init failed", t);
-                diagForce("INIT FAILED SystemUI: " + Log.getStackTraceString(t));
-            }
-        } else if (kind == VideoApps.Kind.DOUYIN) {
+        if (kind == VideoApps.Kind.DOUYIN) {
             diagForce("INJECTED Douyin process=" + proc + " pkg=" + pkg);
             Log.i(TAG, "loaded into Douyin, starting...");
             try {
@@ -442,17 +423,12 @@ public class XposedInit implements IXposedHookLoadPackage {
                 diagForce("PROBE FAILED Bilibili: " + Log.getStackTraceString(t));
             }
         }
-        // v3.5.9 深色跟随：任何被勾进作用域的 App 都挂一次 —— 白底变黑底只能在该进程里换主题。
-        // SystemUI 不挂（它自己就是系统主题的实现方，没有 AppCompat / WebView 这条链）。
-        // 这里独立于上面的分支，视频 App 也要执行：它们本身是深色，强制 YES 无副作用，
-        // 系统切回浅色时又会被 FOLLOW_SYSTEM 交还，不会把宿主固定死在深色。
-        if (!"com.android.systemui".equals(pkg)) {
-            try {
-                DarkFollow.init(lpparam);
-            } catch (Throwable t) {
-                Log.e(TAG, "dark follow init failed", t);
-                diagForce("DARK INIT FAILED " + pkg + ": " + Log.getStackTraceString(t));
-            }
+        // v3.5.9 深色跟随：被勾进作用域的视频 App 都挂一次，白底变黑底只能在该进程里换主题。
+        try {
+            DarkFollow.init(lpparam);
+        } catch (Throwable t) {
+            Log.e(TAG, "dark follow init failed", t);
+            diagForce("DARK INIT FAILED " + pkg + ": " + Log.getStackTraceString(t));
         }
     }
 }

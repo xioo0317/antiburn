@@ -35,6 +35,90 @@ public final class KuaishouHook {
     private static final String ID_LIKE = "like_icon";
     private static final int MAX_DEPTH = 32;
 
+    /**
+     * v3.8.0 规则分离：快手把开关映射、两个锚点判定与两个专属收集器一次性交给引擎，
+     * 引擎不再直接引用本文件，也不再在主链路散落 isKuaishou 分支。
+     */
+    static final AppRules RULES = new AppRules(VideoApps.Kind.KUAISHOU) {
+        @Override
+        boolean master() {
+            return Config.enableKuaishou;
+        }
+
+        @Override
+        boolean anyEnabled() {
+            return Config.enableKuaishou && (Config.enableKsRight || Config.enableKsTop
+                    || Config.enableKsBottom || Config.enableKsCorner);
+        }
+
+        @Override
+        boolean like() {
+            return Config.enableKsRight;
+        }
+
+        @Override
+        boolean top() {
+            return Config.enableKsTop;
+        }
+
+        @Override
+        boolean bottom() {
+            return Config.enableKsBottom;
+        }
+
+        @Override
+        boolean corner() {
+            return Config.enableKsCorner;
+        }
+
+        @Override
+        boolean left() {
+            return corner();
+        }
+
+        @Override
+        boolean allowLivePage() {
+            return true;
+        }
+
+        @Override
+        boolean introEnabled() {
+            return KuaishouHook.introEnabled();
+        }
+
+        @Override
+        boolean likeIconEnabled() {
+            return KuaishouHook.likeEnabled();
+        }
+
+        @Override
+        boolean isIntroId(String id) {
+            return KuaishouHook.isIntroId(id);
+        }
+
+        @Override
+        boolean isLikeId(String id) {
+            return ID_LIKE.equals(id);
+        }
+
+        @Override
+        void collectIntros(View v, List<View> out, int depth) {
+            KuaishouHook.collectIntros(v, out, depth);
+        }
+
+        @Override
+        void collectLikeIcons(View v, List<View> out, int depth, int swDp) {
+            KuaishouHook.collectLikeIcons(v, out, depth, swDp);
+        }
+
+        @Override
+        String switchBits() {
+            // 位序与旧 HOOK 诊断行一致：总开关 / 右 / 顶 / 底 / 角落
+            return bits(Config.enableKuaishou, Config.enableKsRight, Config.enableKsTop,
+                    Config.enableKsBottom, Config.enableKsCorner);
+        }
+    };
+
     private KuaishouHook() {
     }
 

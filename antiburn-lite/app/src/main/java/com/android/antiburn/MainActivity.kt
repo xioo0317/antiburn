@@ -149,27 +149,11 @@ private const val PAGE_HOME_LIST = "home-list"
 private const val PAGE_HOME_ALL = "home-all"
 
 /**
- * 界面适配可选方案：六大厂商 + 原生（id 与 conf 里的 ui_style 一一对应）。
- * v2.7.4：新增魅族 Flyme —— 魅族 20/21 等中置挖孔机型会在正中绘制环形电池，
- * 不避让会跟着像素微移一起抖。
+ * v3.8.0：厂商 UI 适配方案整体移除，只保留 ColorOS 配色。
+ * conf 里的 ui_style 键仍按旧规则读取并归一，避免升级后旧配置解析失败。
  */
-private val UI_STYLE_LABELS = listOf(
-    "hyperos" to "小米 HyperOS",
-    "magicos" to "荣耀 MagicOS",
-    "coloros" to "OPPO ColorOS",
-    "originos" to "vivo OriginOS",
-    "harmonyos" to "华为 HarmonyOS",
-    "flyme" to "魅族 Flyme",
-    "aosp" to "原生 AOSP",
-)
+private fun detectedUiStyle(): String = "coloros"
 
-/**
- * 首次加载时的界面方案：按机型自动识别，用户改过之后一律以配置为准。
- * 识别错了也没有副作用 —— 首页的适配按钮点一下就会覆盖并落盘。
- */
-private fun detectedUiStyle(): String = UiStyle.detect(
-    Build.MANUFACTURER, Build.BRAND, Build.DISPLAY, Build.PRODUCT,
-)
 
 data class AbState(
     val enableStatus: Boolean = true,
@@ -302,28 +286,18 @@ data class AbState(
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
-    /** 名单模式：white / black / off（off = 不使用名单，所有应用都干预） */
+    /** v3.8.0：生效名单已删，字段与 Saver 索引位保留，仅为兼容旧配置与 Bundle 恢复 */
     val listMode: String = ConfStore.MODE_WHITE,
-    /** 白名单内容：名单内应用前台时不干预 */
+    /** 旧白名单文本（不再有消费方） */
     val whiteList: String = "",
-    /** 黑名单内容：只有名单内应用才干预（为空时退回全部干预） */
+    /** 旧黑名单文本（不再有消费方） */
     val blackList: String = "",
-    /**
-     * 运行引擎：lsposed（在 SystemUI 里 Hook，真隐藏 + 像素微移，需 root）/
-     * overlay（无障碍覆盖层遮盖，免 root，只能盖黑）。
-     *
-     * 默认 lsposed 是刻意的：老用户升级后配置里没有这个键，必须保持原行为，
-     * 不能因为「新功能是免 root」就把所有人切到遮盖引擎。
-     */
+    /** v3.8.0：运行引擎已删，字段与 Saver 索引位保留仅为兼容旧配置。 */
     val engine: String = ConfStore.ENGINE_LSPOSED,
 ) {
     /** 当前模式对应的那份名单文本，UI 的输入框与卡片都读它 */
     val activeList: String
         get() = if (listMode == ConfStore.MODE_BLACK) blackList else whiteList
-
-    /** 是否走免 root 遮盖引擎 */
-    val isOverlay: Boolean
-        get() = ConfStore.normEngine(engine) == ConfStore.ENGINE_OVERLAY
 }
 
 /** 改动后延迟写盘：合并连续点击，短时间内退出由 MainActivity.onStop 强制补齐 */
@@ -490,11 +464,9 @@ object AbConf {
     private fun migratedB(map: Map<String, String>, key: String, legacy: String): Boolean =
         if (map.containsKey(key)) b(map[key]) else b(map[legacy])
 
-    /** 已知的 UI 适配方案 id（与 Hook 侧 UiStyle.IDS 同一份真源） */
-    val UI_STYLE_IDS: List<String> = UiStyle.IDS
+    /** v3.8.0：只保留 ColorOS 一套配色，旧 conf 的 ui_style 一律归一到 coloros。 */
+    fun normUiStyle(v: String?): String = "coloros"
 
-    /** 未知 / 空值一律归到 aosp。归一逻辑与 Config/UiStyle 共用，避免跨进程不一致 */
-    fun normUiStyle(v: String?): String = UiStyle.norm(v)
 
     /**
      * 名单文本归一：换行 / 中英文逗号 / 分号都当分隔符，去空白去重后按英文逗号拼回。
@@ -819,11 +791,6 @@ object AbConf {
         val withVer = LinkedHashMap(m)
         withVer["app_ver"] = BuildConfig.VERSION_NAME
         val r = ConfStore.updateEx(withVer)
-        // v3.2.3 功耗：配置缓存从 3 秒放宽到 8 秒，靠这一句把「保存即生效」补回来。
-        // 无障碍服务与界面同进程，静态直达，不走广播。
-        if (r != ConfStore.WRITE_FAILED) {
-            BurnInMaskService.invalidateConfig()
-        }
         return r
     }
 }
@@ -878,20 +845,11 @@ class MainActivity : ComponentActivity() {
         )
         // v3.0.11 P2：冷启动时按 prefs 真值对本任务栈幂等生效（onResume 亦会再校正一次）。
         applyRecentsVisibility(this)
-        // v3.0.24：常驻运行通知。在用户可见时启动前台服务才不受后台启动限制，
-        // 所以放在这里而不是 Application；重复调用只改同一条通知。
-        GuardService.ensure(this)
         // v3.2.14：打开模块就把日志补到最新，不必再点「日志」按钮等 toast。
         // 只补镜像里还没进公开日志的行，没新行时是一次空读；全程无提示。
         Thread {
             try { ConfStore.autoSyncLog() } catch (t: Throwable) { }
         }.start()
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission("android.permission.POST_NOTIFICATIONS") !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1001)
-        }
     }
 
     override fun onStop() {
@@ -1107,25 +1065,6 @@ private fun BurnInProtectApp() {
         }
     }
 
-    /** 一键重启 SystemUI：持久化进程被杀后系统自动拉起，LSPosed 重新注入并读到新配置 */
-    fun restartSystemUi() {
-        if (restarting) return
-        scope.launch {
-            restarting = true
-            try {
-                val ok = withContext(Dispatchers.IO) { ConfStore.restartSystemUi() }
-                val msg = if (ok) "已重启系统界面，状态栏会短暂重绘后按新配置生效"
-                else "重启失败：请确认已授予 root 权限，或手动切换一次开关等待下个周期"
-                status = msg
-                Hints.show(context, msg)
-            } finally {
-                // v2.5：Activity 销毁 / 重组会取消协程，旧版只在正常返回时复位，
-                // 一旦被取消 restarting 永远是 true，「重启界面」按钮彻底失效。
-                restarting = false
-            }
-        }
-    }
-
     // 函数式更新：回调里读到的永远是最新 state，同一重组内连点多个开关行不会互相覆盖
     val onStateChange: ((AbState) -> AbState) -> Unit = { update ->
         val newState = update(state)
@@ -1162,32 +1101,6 @@ private fun BurnInProtectApp() {
                 enableBiliCorner = true,
             )
         }
-    }
-
-    val listLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        // 只有名单页真正保存成功才刷新，且只更新名单相关字段：
-        // 取消 / 点窗口外部关闭时不能把主页面其它未落盘改动一起丢弃。
-        if (result.resultCode == Activity.RESULT_OK) {
-            scope.launch {
-                val fresh = withContext(Dispatchers.IO) { AbConf.load() }
-                state = state.copy(
-                    listMode = fresh.listMode, whiteList = fresh.whiteList, blackList = fresh.blackList,
-                )
-                savedState = savedState.copy(
-                    listMode = fresh.listMode, whiteList = fresh.whiteList, blackList = fresh.blackList,
-                )
-            }
-        }
-    }
-    // off 模式没有「生效名单」可编辑，此时打开选择页仍编辑白名单，便于用户先备好内容再启用
-    val openList: (String) -> Unit = { mode ->
-        val edit = if (mode == ConfStore.MODE_OFF) ConfStore.MODE_WHITE else mode
-        listLauncher.launch(
-            Intent(context, WhitelistPickerActivity::class.java)
-                .putExtra(WhitelistPickerActivity.EXTRA_MODE, edit)
-        )
     }
 
     // 每次 Activity 重建都重新读盘（loaded 不再参与 saveable），
@@ -1267,45 +1180,6 @@ private fun BurnInProtectApp() {
         doUpload()
     }
 
-    /** 名单生效自检：把「名单有没有真正落盘」和「怎么确认模块侧命中」分开讲清楚。 */
-    fun selfCheckList() {
-        scope.launch {
-            val msg = withContext(Dispatchers.IO) {
-                val conf = ConfStore.read()
-                if (conf == null) {
-                    "自检：读不到应用内配置，请先点一次保存"
-                } else {
-                    val lists = ConfStore.readLists(conf)
-                    val n = lists.active().size
-                    val mode = lists.mode
-                    val modeName = when (mode) {
-                        ConfStore.MODE_BLACK -> "黑名单"
-                        ConfStore.MODE_OFF -> "关闭名单"
-                        else -> "白名单"
-                    }
-                    val visible = if (mode == ConfStore.MODE_BLACK) state.blackList else state.whiteList
-                    if (mode == ConfStore.MODE_OFF) {
-                        "自检：当前已关闭名单，所有应用前台都会执行防烧屏（名单内容仍保留）"
-                    } else if (n == 0) {
-                        if (mode == ConfStore.MODE_BLACK) {
-                            "自检：黑名单为空，按兜底规则所有应用仍会执行防烧屏；" +
-                                    "勾选应用后只有这些应用生效"
-                        } else {
-                            "自检：白名单为空，所有应用前台都会执行防烧屏（当前 conf 已落盘）"
-                        }
-                    } else if (visible.isBlank()) {
-                        "自检异常：磁盘有 $n 个$modeName 应用，但界面没显示，请重新读取"
-                    } else {
-                        "自检通过：$modeName 已落盘 $n 个应用。命中判定由模块每 2 秒执行，" +
-                                "打开名单内应用后，诊断日志出现 hit=true 即代表生效"
-                    }
-                }
-            }
-            status = msg
-            Hints.show(context, msg)
-        }
-    }
-
     // ---- v3.6.2 推荐作用域卡片 / 右上角菜单动作（全部留在功能层，UI 只传枚举）----
 
     /**
@@ -1355,7 +1229,6 @@ private fun BurnInProtectApp() {
 
     /** 把包名映射到应用组中文名，用于按组去重（与 LspScope.zhCard 同口径）。 */
     fun groupNameOf(pkg: String): String = when {
-        pkg == "com.android.systemui" -> "系统界面"
         pkg.contains("aweme") -> "抖音"
         pkg.contains("phoenix.read") -> "红果短剧"
         pkg.contains("gifmaker") || pkg.contains("kuaishou") -> "快手"
@@ -1413,7 +1286,7 @@ private fun BurnInProtectApp() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             } catch (t: Throwable) {
-                Hints.show(context, "请在 LSPosed → 模块 → 防止烧屏 → 作用域 勾选系统界面与四个视频 App")
+                Hints.show(context, "请在 LSPosed → 模块 → 防止烧屏 → 作用域 勾选四个视频 App")
             }
             refreshScopeCard()
         }
@@ -1457,10 +1330,10 @@ private fun BurnInProtectApp() {
     fun onScopeMenu(a: AbScopeMenuAction) {
         when (a) {
             AbScopeMenuAction.RESTART_SCOPE_AND_INJECT -> {
-                // "重启作用域 + 顺带注入"：全开四个 App 区域开关 → 重启 SystemUI（LSPosed 重新注入）
-                // → 强停目标 App，下次打开会被 LSPosed 重新注入 → 刷新作用域卡片。
+                // "重启作用域 + 顺带注入"：全开四个 App 区域开关 → 强停目标 App，
+                // 下次打开会被 LSPosed 重新注入 → 刷新作用域卡片。
+                // v3.8.0：SystemUI 已不在作用域内，不再重启系统界面。
                 onEnableAll()
-                restartSystemUi()
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         val pkgs = listOf(
@@ -1521,7 +1394,6 @@ private fun BurnInProtectApp() {
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,
-            onRestartSystemUi = { restartSystemUi() },
             onUploadLogs = { uploadLogs() },
             onAgreeUpload = {
                 LogUploader.setConsent(context, true)
@@ -1533,8 +1405,6 @@ private fun BurnInProtectApp() {
                 showUploadConsent = false
             },
             onOpenUrl = openUrl,
-            onOpenList = { openList(state.listMode) },
-            onSelfCheck = { selfCheckList() },
             onEnableAll = onEnableAll,
             onExportLogs = { exportLogs() },
             onUpdateGithub = {

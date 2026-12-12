@@ -15,8 +15,8 @@ android {
         applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
-        versionCode 208
-        versionName "3.7.9"
+        versionCode 209
+        versionName "3.8.0"
     }
 
     compileOptions {
@@ -119,12 +119,6 @@ dependencies {
     // getScope() 从框架读取已授权作用域（不经本机「应用列表」权限），
     // requestScope() 让框架弹官方「允许/拒绝/不再询问」确认；仅 API 102 框架支持。
     implementation 'io.github.libxposed:service:102.0.0'
-
-    // Shizuku（线路 B）：api 提供 Shizuku.newProcess / 权限查询，
-    // provider 是 binder 中继（manifest 里注册 ShizukuProvider 才有用）。
-    // 两者都在 Maven Central 与阿里云镜像上有，版本锁 13.1.5。
-    implementation 'dev.rikka.shizuku:api:13.1.5'
-    implementation 'dev.rikka.shizuku:provider:13.1.5'
 
     // 只在 test 编译进：JVM 沙盒
     testImplementation 'junit:junit:4.13.2'

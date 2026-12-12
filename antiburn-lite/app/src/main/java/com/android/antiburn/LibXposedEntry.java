@@ -185,20 +185,6 @@ public class LibXposedEntry extends XposedModule {
             app = AppContextHolder.peek();
         }
 
-        // 与模块自换代码互斥：本进程若已经由 SelfReload 装过同一条 APK 的钩子，
-        // 框架这一代就不要再装 —— 两代同时生效会出现双浮层、日志翻倍、状态栏抽搐。
-        if (app != null) {
-            try {
-                if ("com.android.systemui".equals(param.getProcessName())
-                        && SelfReload.frameworkShouldSkip(app)) {
-                    safeLog("hot reload skipped: self generation already active");
-                    started = true;
-                    return;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-
         // 新一代 = 全新类加载器，这些标志位本来就是初始值；显式复位只为表达意图
         started = false;
         appCaptureInstalled = false;

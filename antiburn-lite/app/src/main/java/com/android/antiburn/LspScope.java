@@ -810,7 +810,7 @@ final class LspScope {
                 sb.append("  ✓ ").append(p).append('\n');
             }
         } else {
-            sb.append("（空，只有 SystemUI 生效时通常说明从没勾过）\n");
+            sb.append("（空，通常说明从没在 LSPosed 里勾过作用域）\n");
         }
         sb.append("\n设备上找到的目标应用：").append(r.installed.size()).append(" 个\n");
         for (String p : r.installed) {
@@ -926,13 +926,12 @@ final class LspScope {
      * <p>只对模块自己声明的具体包名做存在性检查（getPackageInfo），
      * 不是 getInstalledPackages() 枚举全部应用，不需要 QUERY_ALL_PACKAGES。
      * 带桌面入口的 App 在 Android 11+ 默认可见，且 Manifest 已声明 LAUNCHER queries 兜底，
-     * 因此这里能准确判断装没装；系统界面没有桌面图标但必然存在，视为已安装。</p>
+     * 因此这里能准确判断装没装。v3.8.0：系统界面已不在推荐作用域清单里。</p>
      */
     public static boolean isScopeTargetInstalled(Context ctx, String pkg) {
         if (ctx == null || pkg == null) return false;
         String p = pkg.trim();
         if (p.isEmpty()) return false;
-        if ("com.android.systemui".equals(p)) return true;
         try {
             ctx.getPackageManager().getPackageInfo(p, 0);
             return true;
@@ -1031,9 +1030,8 @@ final class LspScope {
         return new String[]{granted ? "1" : "0", miss.toString(), status};
     }
 
-    /** 卡片副标题用的中文名：系统界面单独点名，视频 App 走 VideoApps，渠道包不逐个铺开。 */
+    /** 卡片副标题用的中文名：视频 App 走 VideoApps，渠道包不逐个铺开。 */
     private static String zhCard(String p) {
-        if ("com.android.systemui".equals(p)) return "系统界面";
         switch (VideoApps.of(p)) {
             case DOUYIN: return "抖音";
             case DRAMA: return "红果短剧";

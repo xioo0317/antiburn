@@ -8,10 +8,8 @@ package com.android.antiburn;
  * 旧对象一只都摸不到。</p>
  *
  * <p>框架只负责 unhook 方法钩子，**不会**：
- * 撤掉我们排进主线程的周期任务、还原 setAlpha(0)/挪过位置的控件、移除挂在
- * SystemUI / 视频 App 上的浮层与悬浮球、停掉配置预取与日志写线程。
- * 这些不收尾，热重载的结果就是「钩子换新了，但旧一代还在后台干活」：
- * 日志翻倍、状态栏反复闪、两个悬浮球、旧类加载器永久泄漏。</p>
+ * 撤掉排进主线程的周期任务、还原 alpha=0 的控件、移除挂在视频 App 上的浮层与悬浮球、
+ * 停掉配置预取与日志写线程。v3.8.0 起 SystemUI 引擎已整体移除，这里只收视频 App 这一代。</p>
  */
 final class HotReloadGuard {
 
@@ -21,19 +19,7 @@ final class HotReloadGuard {
     /** 只由 LibXposedEntry.onHotReloading 在旧一代里调用；任何一步失败都不能阻断热重载。 */
     static void shutdown() {
         try {
-            Controller.shutdownForReload();
-        } catch (Throwable ignored) {
-        }
-        try {
             VideoHideEngine.shutdownForReload();
-        } catch (Throwable ignored) {
-        }
-        try {
-            SysOverlay.release();
-        } catch (Throwable ignored) {
-        }
-        try {
-            PixelShift.shutdown();
         } catch (Throwable ignored) {
         }
         try {

@@ -69,13 +69,13 @@ public final class ConfigProvider extends ContentProvider {
             return 0L;
         }
     }
-    /** 模块曾经在系统界面进程里成功装上钩子的时间；只有它为空才算「首次安装」。 */
+    /** 模块曾经在目标进程里成功装上钩子的时间；只有它为空才算「首次安装」。 */
     public static final String METHOD_PUT_SEEN = "antiburn_put_seen";
     public static final String KEY_SEEN_AT = "hook_seen_at";
     /** 自换代码成功时间（存的是「换到的那一版 APK 的 lastUpdateTime」）；用于和框架热重载互斥。 */
     public static final String METHOD_PUT_SELF = "antiburn_put_self";
     public static final String KEY_SELF_AT = "self_reload_at";
-    /** 一次读回三个代际时间，供 SystemUI 决定「这一版到底该由谁来装」。 */
+    /** 一次读回三个代际时间，供隐藏引擎决定「这一版到底该由谁来装」。 */
     public static final String METHOD_GET_GEN = "antiburn_get_gen";
 
     /**
@@ -136,7 +136,7 @@ public final class ConfigProvider extends ContentProvider {
                 if (p == null) {
                     continue;
                 }
-                if (p.equals("com.android.systemui") || p.startsWith("com.android.antiburn")) {
+                if (p.startsWith("com.android.antiburn")) {
                     return true;
                 }
                 if (VideoApps.of(p) != VideoApps.Kind.NONE) {
@@ -325,7 +325,6 @@ public final class ConfigProvider extends ContentProvider {
                     .apply();
             // v3.0.24：注入也算一次「目标 App 出现」，让常驻通知在节流窗口内换个文案。
             // 这里跑在 Binder 线程，refreshIfDue 只做一次时间比较 + post 到主线程。
-            GuardService.refreshIfDue(ctx);
         } catch (Throwable ignored) {
             // 记录注入痕迹失败不得影响日志落盘
         }

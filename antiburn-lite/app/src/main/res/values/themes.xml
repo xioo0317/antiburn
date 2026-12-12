@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 简洁磁贴版主题：无 ActionBar，透明状态栏，交给 Compose MiuixTheme 渲染 -->
+    <!-- v3.8.0 保留的 ColorOS 风格配色适配：无 ActionBar、透明系统栏、浅色底 + 深色图标，
+         页面本体交给 Compose / COUI 渲染。系统 UI 状态栏的 Hook 适配已整体移除，
+         这里只管本 App 窗口自身的颜色，不注入 com.android.systemui。 -->
     <style name="Theme.AntiburnLite" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -11,11 +13,5 @@
              导航栏同理（手势条两侧的图标）。深色主题由 values-night 覆盖为 false。 -->
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-    </style>
-
-    <!-- 白名单选择页：居中小窗（宽度 90% 屏宽、高度贴合内容） -->
-    <style name="Theme.AntiburnLite.Dialog" parent="android:Theme.Material.Light.Dialog">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 </resources>

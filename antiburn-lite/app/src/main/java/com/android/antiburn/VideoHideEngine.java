@@ -375,6 +375,8 @@ public final class VideoHideEngine {
     private static volatile boolean isKuaishou = false;
     /** v2.8.0：显式记录 B站进程（含 com.bilibili.app.* 变体），不靠「非快手即 B站」的隐含推断。 */
     private static volatile boolean isBilibili = false;
+    /** v3.8.0：本进程的 App 规则，由四个拼音 Hook 经 AppRules.of() 提供；引擎不再直接引用它们。 */
+    private static volatile AppRules rules = null;
     /** v2.8.0：视频进程状态诊断的上一条签名与时间戳，做状态变化 + 心跳节流，避免刷屏。 */
     private static volatile String lastHookSig = "";
     /** v2.9.3：最近一次被形状校验否决的右侧几何（空 = 没有被否决过）。 */
@@ -467,6 +469,7 @@ public final class VideoHideEngine {
             isKuaishou = kind == VideoApps.Kind.KUAISHOU;
             isBilibili = kind == VideoApps.Kind.BILIBILI;
             isVideoApp = isKuaishou || isBilibili;
+            rules = AppRules.of(kind);
             String pn = lpparam.packageName == null ? "" : lpparam.packageName;
             selfPkg = pn;
             // 注入即无条件落盘：带真实包名与识别出的类型，一条就能确认「进程有没有被注入」。
@@ -2402,30 +2405,9 @@ public final class VideoHideEngine {
      */
     private static void hookDiag() {
         long now = SystemClock.elapsedRealtime();
-        boolean overlay = ConfStore.ENGINE_OVERLAY.equals(Config.engine);
-        // v2.9.1：只作诊断，不再参与 App 内隐藏的放行判定（见 hideEnabled 顶部注释）
-        boolean listHit = Config.shouldIntervene(selfPkg);
-        boolean master = isVideoApp
-                ? (isKuaishou ? Config.enableKuaishou : Config.enableBilibili)
-                : Config.enableStatus;
-        // 各 App 自己的分区开关位串：抖音6 / 红果5 / 快手·B站4
-        String sw;
-        if (isVideoApp) {
-            boolean r = isKuaishou ? Config.enableKsRight : Config.enableBiliRight;
-            // v2.9.2：B站只有右侧一项，其余位恒 0，日志里不再出现「开了却没效果」的假开关
-            boolean t = isKuaishou && Config.enableKsTop;
-            boolean b = isKuaishou && Config.enableKsBottom;
-            boolean c = isKuaishou && Config.enableKsCorner;
-            sw = bit(master) + bit(r) + bit(t) + bit(b) + bit(c);
-        } else if (isDrama) {
-            sw = bit(Config.enableStatus) + bit(Config.enableDramaTop) + bit(Config.enableDramaLike)
-                    + bit(Config.enableDramaRt) + bit(Config.enableDramaLt)
-                    + bit(Config.enableDramaSwipe);
-        } else {
-            sw = bit(Config.enableStatus) + bit(Config.enableDouyinTop) + bit(Config.enableDouyinBottom)
-                    + bit(Config.enableDouyinLike) + bit(Config.enableDouyinRt)
-                    + bit(Config.enableDouyinLt) + bit(Config.enableLive);
-        }
+        // v3.8.0：引擎/名单已移除，不再有 overlay / listHit 诊断维度；
+        // 开关位串由各 App 的 AppRules 自己给，引擎只负责把它落进 HOOK 行。
+        String sw = rules == null ? "-" : rules.switchBits();
         // 几何识别命中数：区域开关开了却扫不到容器，就是「失效」最常见的下一环
         String hit = "R=x" + rightList.size() + " T=" + (topBar != null ? 1 : 0)
                 + " B=x" + bottomList.size() + " rt=" + (rightTop != null ? 1 : 0)
@@ -2449,8 +2431,6 @@ public final class VideoHideEngine {
         // 画面滚动、三区收集数抖动不再触发写盘。
         String head = " app=" + VideoApps.label(VideoApps.of(selfPkg)) + " pkg=" + selfPkg
                 + " ver=" + BuildConfig.VERSION_NAME
-                + " eng=" + Config.engine + " ov=" + overlay
-                + " lm=" + Config.listMode + " listHit=" + listHit
                 + " status=" + Config.enableStatus + " sw=" + sw
                 + " " + hit
                 + " hid=" + hidden + " cyc=" + Config.hideSec + "/" + Config.showSec
@@ -2638,10 +2618,9 @@ public final class VideoHideEngine {
 
         // 红果进程必须用红果开关判断；快手 / B站 用「总开关 && 任一区域开关 && 识别到容器」，
         // 且遮盖引擎下整体让位（它盖不了 App 内控件，Hook 动手只会露出不一致的边）。
-        boolean anyEnabled;
+        // v3.8.0：App 专属开关映射已迁到各自 XxxHook 的 AppRules，引擎只读结果。
+        boolean anyEnabled = rules != null && rules.anyEnabled();
         if (isVideoApp) {
-            boolean master = isKuaishou ? Config.enableKuaishou : Config.enableBilibili;
-            boolean overlay = ConfStore.ENGINE_OVERLAY.equals(Config.engine);
             // v2.6.9：App 内区域隐藏与 SystemUI 侧共用「总开关 / 引擎」真源。
             // 直播特征页整页跳过（弹幕输入框 / 礼物栏不误伤）。
             //
@@ -2656,8 +2635,7 @@ public final class VideoHideEngine {
             // 底部输入条一个都没藏」。抖音 / 红果仍保留「进直播还原」的历史约定，
             // 只对 isVideoApp（快手 / B站）放开；视频画面保护仍由 safeToHide 的
             // containsVideoSurface / tooBigToHide 兜底。
-            boolean allowed = !videoLivePage || isVideoApp;
-            boolean mR = isKuaishou ? Config.enableKsRight : Config.enableBiliRight;
+            boolean allowed = !videoLivePage || (rules != null && rules.allowLivePage());
             // v2.9.2：B站只保留「右侧点赞/收藏/评论」一个区域。真机反复验证的结论是
             // 顶部 / 底部 / 角落三项在 B站 8.9x 上识别不到稳定容器，开关打开也没有效果，
             // 用户要求直接删掉，别留着当假开关。快手不受影响，仍是四区。
@@ -2665,9 +2643,10 @@ public final class VideoHideEngine {
             // 开关开了也没效果，留成假开关更糟。现在四家用的是同一套几何容器（贴顶横条 /
             // 贴底横条 / 角落按钮），只要容器在就能收 —— B站 播放页无顶栏时这个开关就是
             // 空操作，与抖音 / 快手 的「该版本没有这个区域」是同一种状态，不值得为它单设一条死人开关。
-            boolean mT = isKuaishou ? Config.enableKsTop : Config.enableBiliTop;
-            boolean mB = isKuaishou ? Config.enableKsBottom : Config.enableBiliBottom;
-            boolean mC = isKuaishou ? Config.enableKsCorner : Config.enableBiliCorner;
+            boolean mR = rules != null && rules.like();
+            boolean mT = rules != null && rules.top();
+            boolean mB = rules != null && rules.bottom();
+            boolean mC = rules != null && rules.corner();
             // v3.0.36：**不再把「这一轮识别到几个」写进 anyEnabled**。
             // 只要这个 App 的总开关 + 任一区域开关是开的，就维持隐藏窗口不变。
             //
@@ -2679,7 +2658,7 @@ public final class VideoHideEngine {
             //
             // 识别为空本身不需要恢复任何东西：hideEnabled() 里每个区域都按各自
             // 开关走，没收到目标的区域自然什么都不做，不会误伤。
-            anyEnabled = !overlay && allowed && master && (mR || mT || mB || mC);
+            anyEnabled = anyEnabled && allowed && (mR || mT || mB || mC);
         } else if (isDrama) {
             // v2.7：红果底部是「完整观看/选集」功能入口，旧版强制常驻不隐藏，所以这里
             // 也就没把 enableDramaBottom 算进 anyEnabled。v3.4.43 起红果底栏有自己的开关
@@ -2690,20 +2669,9 @@ public final class VideoHideEngine {
             // 必然有落空的一两轮；旧判据会在那一轮把整页 showAll，下一秒又藏回去，
             // 真机表现就是「藏了又露、反复抽搐」。识别为空时各区域循环本来就是空操作，
             // 不需要靠 anyEnabled=false 去恢复。
-            anyEnabled = Config.enableDramaLike
-                    || Config.enableDramaTop
-                    || Config.enableDramaBottom
-                    || Config.enableDramaRt
-                    || Config.enableDramaLt
-                    || Config.enableDramaSwipe;
         } else {
             // v3.2.30：同上。抖音的五个区域开关任一开启就维持隐藏窗口，
             // 不再依赖 rightList / topBar / bottomList 当前是否非空。
-            anyEnabled = Config.enableDouyinLike
-                    || Config.enableDouyinTop
-                    || Config.enableDouyinBottom
-                    || Config.enableDouyinRt
-                    || Config.enableDouyinLt;
             // v2.9.2：删掉 `Config.enableLive && liveDetected && 三区非空` 这一项。
             // 它让直播页在没有普通区域可藏时也进入隐藏窗口，每秒空转一轮，
             // 还顺带占掉普通页的相位；直播间现在整体让位（见 LIVE_ROOM_HIDE），
@@ -2910,26 +2878,16 @@ public final class VideoHideEngine {
         // 红果短剧用红果独立开关，抖音用抖音开关，快手 / B站 用视频区域开关 + 各自总开关。
         // 复用同一套几何容器：rightList=右侧互动列，topBar=顶部工具栏，
         // bottomList=底部操作栏，rightTop/leftTop=角落按钮。不另写未标定的识别规则。
-        boolean dLike, dTop, dBot, dRt, dLt;
-        if (isVideoApp) {
-            boolean on = (isKuaishou ? Config.enableKuaishou : Config.enableBilibili)
-                    && !ConfStore.ENGINE_OVERLAY.equals(Config.engine)
-                    && (!videoLivePage || isVideoApp);
-            dLike = on && (isKuaishou ? Config.enableKsRight : Config.enableBiliRight);
-            // v3.4.43：B站 顶 / 底 / 角落接回自己的键（v2.9.2 起曾恒 false）。
-            // 角落是同一个开关：B站 的角落按钮左右都有时由几何各自收，开关只有一个。
-            dTop = on && (isKuaishou ? Config.enableKsTop : Config.enableBiliTop);
-            dBot = on && (isKuaishou ? Config.enableKsBottom : Config.enableBiliBottom);
-            dRt = on && (isKuaishou ? Config.enableKsCorner : Config.enableBiliCorner);
-            dLt = dRt;
-        } else {
-            dLike = isDrama ? Config.enableDramaLike : Config.enableDouyinLike;
-            dTop = isDrama ? Config.enableDramaTop : Config.enableDouyinTop;
-            dBot = isDrama ? Config.enableDramaBottom : Config.enableDouyinBottom;
-            dRt = isDrama ? Config.enableDramaRt : Config.enableDouyinRt;
-            dLt = isDrama ? Config.enableDramaLt : Config.enableDouyinLt;
-        }
-        boolean dSwipe = isDrama && Config.enableDramaSwipe;
+        // v3.8.0：五区开关由本 App 的 AppRules 提供，引擎只做「开→恢复/关→不动」的施加。
+        AppRules r = rules;
+        boolean on = r != null && r.master()
+                && (!videoLivePage || r.allowLivePage());
+        boolean dLike = on && r != null && r.like();
+        boolean dTop = on && r != null && r.top();
+        boolean dBot = on && r != null && r.bottom();
+        boolean dRt = on && r != null && r.corner();
+        boolean dLt = on && r != null && r.left();
+        boolean dSwipe = r != null && r.swipe();
         // 开关关的区域立即恢复（不等到显示窗口），避免"明明关了导航栏还是消失"
         if (dLike) {
             for (View v : rightList) {
@@ -3044,7 +3002,7 @@ public final class VideoHideEngine {
         boolean redOn = Config.enableRedDot
                 && (isKuaishou || (!isVideoApp && !isDrama))
                 && Config.enableStatus && !videoLivePage
-                && !ConfStore.ENGINE_OVERLAY.equals(Config.engine);
+               ;
         for (View v : redDotList) {
             if (redOn) {
                 hideSmallSafe(v, "reddot");
@@ -3056,7 +3014,7 @@ public final class VideoHideEngine {
         // v3.7.9：快手不进本链路，改由下面 ksIntroList 独立 ID 匹配隐藏。
         boolean captionOn = Config.enableBottomCaption && Config.enableStatus
                 && !isKuaishou && !isDrama && !videoLivePage
-                && !ConfStore.ENGINE_OVERLAY.equals(Config.engine);
+               ;
         for (View v : captionList) {
             if (captionOn) {
                 hideSmallSafe(v, "caption");
@@ -3066,8 +3024,8 @@ public final class VideoHideEngine {
         }
         // v3.7.9：快手视频介绍独立 ID 匹配隐藏，走幽灵（alpha=0 但可见可点），
         // 描述文字不发光，但「展开」等点击仍保留；关开关 / 直播 / overlay 一律恢复。
-        boolean ksIntroOn = isKuaishou && KuaishouHook.introEnabled() && Config.enableStatus
-                && !videoLivePage && !ConfStore.ENGINE_OVERLAY.equals(Config.engine);
+        boolean ksIntroOn = isKuaishou && (rules != null && rules.introEnabled()) && Config.enableStatus
+                && !videoLivePage;
         for (View v : ksIntroList) {
             if (ksIntroOn) {
                 hideGhost(v);
@@ -3077,8 +3035,8 @@ public final class VideoHideEngine {
         }
         // v3.7.8：快手点赞图标隐藏测试。走幽灵（alpha=0 但可见可点），
         // 只让像素不发光，不影响点赞交互本身；关开关 / 直播 / overlay 一律恢复。
-        boolean ksLikeOn = isKuaishou && KuaishouHook.likeEnabled() && Config.enableStatus
-                && !videoLivePage && !ConfStore.ENGINE_OVERLAY.equals(Config.engine);
+        boolean ksLikeOn = isKuaishou && (rules != null && rules.likeIconEnabled()) && Config.enableStatus
+                && !videoLivePage;
         for (View v : ksLikeList) {
             if (ksLikeOn) {
                 hideGhost(v);
@@ -6545,11 +6503,11 @@ public final class VideoHideEngine {
      * 引擎只负责通用列表管理，与点赞走同一套施加方式（幽灵隐藏）。
      */
     private static void updateKsIntros(ViewGroup root) {
-        boolean allowed = isKuaishou && KuaishouHook.introEnabled()
+        boolean allowed = isKuaishou && (rules != null && rules.introEnabled())
                 && Config.enableStatus && !videoLivePage;
         List<View> next = new ArrayList<>();
         if (allowed) {
-            KuaishouHook.collectIntros(root, next, 0);
+            rules.collectIntros(root, next, 0);
         }
         if (!next.equals(ksIntroList)) {
             releaseAll(ksIntroList, next);
@@ -6564,13 +6522,13 @@ public final class VideoHideEngine {
      * 规则（id / 形态 / 右缘校验）全在 KuaishouHook，引擎只负责通用列表管理。
      */
     private static void updateKsLikeIcons(ViewGroup root) {
-        boolean allowed = isKuaishou && KuaishouHook.likeEnabled()
+        boolean allowed = isKuaishou && (rules != null && rules.likeIconEnabled())
                 && Config.enableStatus && !videoLivePage;
         List<View> next = new ArrayList<>();
         if (allowed) {
             float density = root.getResources().getDisplayMetrics().density;
             int swDp = density > 0f ? (int) (screenW(root) / density) : 0;
-            KuaishouHook.collectLikeIcons(root, next, 0, swDp);
+            rules.collectLikeIcons(root, next, 0, swDp);
         }
         if (!next.equals(ksLikeList)) {
             releaseAll(ksLikeList, next);
@@ -7156,8 +7114,7 @@ public final class VideoHideEngine {
      * P2 抖音直播间读 livePaused（硬结构闸结果）；P3/P4 靠进程 + 页面信号隔离。
      */
     private static boolean targetedGate(int slot) {
-        if (!Config.enableStatus || !isScreenOn() || forceShow
-                || ConfStore.ENGINE_OVERLAY.equals(Config.engine)) {
+        if (!Config.enableStatus || !isScreenOn() || forceShow) {
             // v3.0.8 纯加性：硬关条件 → DY_LIVE 迟滞立即复位；整表恢复沿用既有 !on 路径
             if (slot == SLOT_DY_LIVE) {
                 thhLiveGate.reset();

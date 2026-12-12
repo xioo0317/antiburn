@@ -101,7 +101,7 @@ public final class Config {
      * <p>周期遮盖的前提是「用户偶尔要看时间」。但有一类用户（导航栏常驻、看日志、
      * 桌面时钟替代）就是不想让状态栏每 30 秒回来一次 —— 对他们来说周期恢复只是
      * 每次都在闪一下。打开这个开关后相位判定直接短路成「永远该藏」，交给
-     * {@link Controller} 的 applyHide 保持透明；关掉立即回到原周期。
+     * 旧版状态栏控制器保持透明；关掉立即回到原周期。
      * 只作用于状态栏，导航栏仍走自己的周期。</p>
      */
     public static volatile boolean statusBarAlwaysHide = false;
@@ -165,7 +165,7 @@ public final class Config {
     public static volatile boolean enableLyricLink = true;
     /** 诊断日志（diag.log）开关，默认关；排查时打开。 */
     public static volatile boolean enableLog = false;
-    /** v2.8.2：应用内区域兜底遮盖；Config 侧留存并打进 CONF apply，真正消费方是 BurnInMaskService。 */
+    /** v2.8.2：应用内区域兜底遮盖；Config 侧留存并打进 CONF apply，v3.8.0 起仅保留键兼容，无消费方。 */
     /**
      * v2.8.4：默认关闭。真机反馈「黑块盖住画面、没什么用」，防烧屏改回位置微移
      * （DouyinHook.shiftDeep），画面完整可见。此项只在注入彻底失败时作为最后手段，
@@ -177,7 +177,7 @@ public final class Config {
      *
      * <p>无障碍通道是「盖黑」：顶部那块黑矩形的 z-order 高于 heads-up 横幅，
      * 通知弹在状态栏下方时会被整块盖住。这里给用户一个关掉的余地，
-     * 真正的消费方是 {@link BurnInMaskService}（收到通知事件后临时撤掉顶部区）。</p>
+     * v3.8.0 起无障碍引擎已移除。</p>
      */
     public static volatile boolean enableA11yYieldNotify = true;
     /**
@@ -190,30 +190,20 @@ public final class Config {
      */
     /** v2.8.4：默认关闭，原因同 {@link #enableAppOverlay}。 */
     public static volatile boolean enableSysOverlay = false;
-    /** 目标 UI 适配方案（conf 里的 ui_style，与 profiles/*.json 对应）。默认按机型识别。 */
-    public static volatile String uiStyle = UiStyle.detect(
-            android.os.Build.MANUFACTURER, android.os.Build.BRAND,
-            android.os.Build.DISPLAY, android.os.Build.PRODUCT);
+    /** v3.8.0：厂商 UI 适配方案整体移除，只保留 ColorOS 配色；
+     *  字段留着仅为兼容旧 conf 的 ui_style 键，不再按机型识别、不再驱动任何 Hook 参数。 */
+    public static volatile String uiStyle = "coloros";
     public static volatile int hideSec = 30;
     public static volatile int showSec = 10;
     /**
      * 当前模式真正生效的名单（v2.8 由旧字段 whitelist 改名而来）。
      *
-     * <p>旧字段名 whitelist 会误导后来者：名单模式切到 black 后它装的是黑名单。
-     * 现在只管「生效集合」，语义由 {@link #listMode} 决定，判定统一走
-     * {@link #shouldIntervene(String)}，不要在别处直接 contains。</p>
+     * <p>v3.8.0：生效名单功能已删除，字段只保留旧 conf 读取兼容，不再参与任何判定。</p>
      */
     public static volatile Set<String> list = new HashSet<>();
-    /** 名单模式：white（名单内豁免）/ black（仅名单内干预）/ off（不用名单） */
+    /** v3.8.0：生效名单已删，字段只为兼容旧 conf，不再参与任何判定 */
     public static volatile String listMode = ConfStore.MODE_WHITE;
-    /**
-     * 运行引擎：{@link ConfStore#ENGINE_LSPOSED} 或 {@link ConfStore#ENGINE_OVERLAY}。
-     *
-     * <p>Hook 侧读它的唯一目的是「知道该不该让位」。用户在没有 root 的机器上选了遮盖引擎，
-     * 但可能同一台机器之前装过 LSPosed、或者换了台有 root 的机器又装回来 —— 只要配置里是
-     * overlay，SystemUI 里的 Hook 就必须停手，否则状态栏会被隐藏一次、再被盖一条黑边，
-     * 用户看到的是「多了一条更黑的边」，而不是任何一条单独的效果。</p>
-     */
+    /** v3.8.0：运行引擎已删，字段只为兼容旧 conf 的 engine 键，Hook 侧不再读它。 */
     public static volatile String engine = ConfStore.ENGINE_LSPOSED;
     /** 两份名单各自的条数，仅用于诊断日志，便于核对「模式与内容是否配套」 */
     public static volatile int whiteCount = 0;
@@ -274,7 +264,7 @@ public final class Config {
     private Config() {
     }
 
-    /** 由 Controller / DouyinHook 在拿到 View 后调用，用于 ContentResolver 跨进程读取。 */
+    /** 由各视频 App 的 Hook 在拿到 View 后调用，用于 ContentResolver 跨进程读取。 */
     public static void attach(Context ctx) {
         if (ctx == null) {
             return;
@@ -354,10 +344,10 @@ public final class Config {
         return 20000L;
     }
 
-    /** 屏幕是否亮着。由 Controller 每轮 tick 同步，灭屏时预取线程大幅降频。 */
+    /** 屏幕是否亮着。由隐藏引擎每轮 tick 同步，灭屏时预取线程大幅降频。 */
     private static volatile boolean screenOn = true;
 
-    /** Controller 侧同步屏幕状态；变化时立即唤醒预取线程，避免恢复亮屏后还要等一个周期。 */
+    /** 隐藏引擎侧同步屏幕状态；变化时立即唤醒预取线程，避免恢复亮屏后还要等一个周期。 */
     public static void setScreenOn(boolean on) {
         if (screenOn == on) {
             return;
@@ -1145,8 +1135,8 @@ public final class Config {
      * 是否需要对前台包执行干预（状态栏图标隐藏 + 像素偏移）。
      *
      * <p>v2.8：名单模式引入后，「灭屏 / 命中名单 / 总开关」这类判定如果继续散落在
-     * Controller 的 if 条件里，会变成四五个布尔项并列，改一处漏一处。这里收敛成
-     * 单一入口，Controller 只问「要不要干预」，不再自己解释名单语义。</p>
+     * 旧版状态栏控制器的 if 条件里，会变成四五个布尔项并列，改一处漏一处。这里收敛成
+     * 单一入口，旧控制器只问「要不要干预」，不再自己解释名单语义。</p>
      *
      * <p>三条规则（与 ConfStore.MODE_* 一一对应）：</p>
      * <ul>
@@ -1158,11 +1148,11 @@ public final class Config {
      * 应用时，模块会表现为完全没反应，极易被判定成「功能坏了」。</p>
      */
     /**
-     * v2.8.3：把某个 App 的四区开关压成 {@link AppRegions} 位掩码。
+     * v2.8.3：把某个 App 的四区开关压成位掩码。
      *
      * <p>真机日志 {@code dr=11000} 说明红果只开了右侧一列，用户看到的就是
      * 「红果也不行」—— 所以这里不做任何「默认全开」的猜测，只在四区全关时
-     * 回退 R+T+B（与 BurnInMaskService 的 appExplicit 回退保持同一口径）。</p>
+     * 回退 R+T+B（与旧覆盖层引擎回退保持同一口径）。</p>
      */
     public static int appAreaMask(VideoApps.Kind kind) {
         boolean r = false, t = false, b = false, c = false, on = true;
@@ -1197,36 +1187,13 @@ public final class Config {
         if (!r && !t && !b && !c) {
             r = t = b = true;
         }
-        return AppRegions.mask(r, t, b, c);
+        // v3.8.0：无障碍 / SystemUI 覆盖层引擎已移除，区域掩码不再有消费方。
+        return 0;
     }
 
-    public static boolean shouldIntervene(String pkg) {
-        if (!enableStatus) {
-            return false;
-        }
-        // v3.0.25：本模块自己的界面一律不动。
-        // white 模式语义是「名单外都干预」，于是用户在本 App 里调开关、导日志时，
-        // SystemUI 会跟着周期隐藏/恢复状态栏（真机日志 top=com.android.antiburn、
-        // hid=true 反复出现），HyperOS 4 上实测把 SystemUI 拖进 30 秒级的重启循环
-        // （pid 5284→6433→8071→10226），用户感知就是「使用过程中闪退」。
-        // 设置界面本来也不需要防烧屏，豁免自己是零代价的止血。
-        if (pkg != null && pkg.startsWith("com.android.antiburn")) {
-            return false;
-        }
-        // 用户选了无障碍遮盖引擎：Hook 必须完全让位，否则两套引擎同时动手，
-        // 表现是「状态栏被隐藏后又盖了一条黑边」，比任何单套都更难看。
-        if (ConfStore.ENGINE_OVERLAY.equals(engine)) {
-            return false;
-        }
-        // 名单语义交给 ListRules：无障碍遮盖引擎读的是同一份实现，
-        // 两边各写一份 if 迟早出现「换个引擎名单行为就反了」。
-        return ListRules.shouldIntervene(listMode, list, pkg);
-    }
-
-    /** 未知的 ui_style 一律归到 aosp。归一逻辑集中在 UiStyle，App 侧与 Hook 侧共用一份，
-     *  避免两处各自维护列表导致「App 写 hyperos、模块读成 aosp」。 */
+    /** v3.8.0：只有 ColorOS 一套配色，旧 conf 的 ui_style 值一律归一到 coloros。 */
     private static String normStyle(String v) {
-        return UiStyle.norm(v);
+        return "coloros";
     }
 
     private static int parseInt(String s, int def) {

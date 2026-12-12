@@ -1,23 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      LSPosed 作用域：SystemUI（状态栏/导航栏）+ 抖音 + 红果短剧（国内/谷歌版）
-      + 快手 + 哔哩哔哩（v2.6.8 正式接入，复用 DouyinHook 几何识别做周期隐藏）。
+      LSPosed 动态作用域的「推荐作用域」：v3.8.0 起只声明四个短视频 App。
+      系统 UI（com.android.systemui）状态栏/导航栏适配整条链路已移除，不再请求注入。
 
-      v2.6.8：快手 / B站 由 DouyinHook 按「各自总开关 + 共用区域开关」隐藏，
-      遮盖引擎下整体让位；VideoAppProbe 仅在诊断日志开启时导出 View 树供精调。
-      加入作用域后，用户需在 LSPosed 管理器重新勾选新增的两项并重启，
-      否则不会注入（v2.6.1 已踩过「作用域没勾导致 lsp 模式不可用」）。
-
-      v2.8.0：真机日志实证用户 OPPO ColorOS 设备装的抖音是
-      com.ss.android.ugc.aweme.mobile、B站是 com.bilibili.app.in —— 都不在旧的 6 项清单里，
-      LSPosed 因此不注入这两个进程，App 内分区隐藏 100% 失效。现已把渠道包 / 极速版 /
-      HD / 概念版一并登记。xposed_scope 只是「推荐作用域」，LSPosed 会与设备上已安装的
-      应用取交集展示，列出未安装的项不会造成无谓注入；若你的包名仍不在列表，请在
-      LSPosed 管理器里对本模块手动勾选该应用（VideoApps 已用前缀匹配覆盖绝大多数变体）。
+      xposed_scope 只是推荐清单，LSPosed 会与设备上已安装的应用取交集展示；
+      最终勾不勾、注不注入由用户在 LSPosed 管理器里自己决定，模块只用
+      getScope() 读取、requestScope() 弹官方确认补勾缺失项。
+      VideoApps 用前缀匹配覆盖渠道包 / 极速版 / HD / 概念版 / 国际版变体。
     -->
     <string-array name="xposed_scope">
-        <item>com.android.systemui</item>
         <!-- 抖音：主包 + 真机实证的渠道包 .mobile（OPPO）+ 极速版 -->
         <item>com.ss.android.ugc.aweme</item>
         <item>com.ss.android.ugc.aweme.mobile</item>

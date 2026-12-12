@@ -150,7 +150,7 @@ final class SelfReload {
         }
     }
 
-    /** Controller 每轮 tick 调一次，内部 20 秒节流；只在 SystemUI 里跑。 */
+    /** 隐藏引擎每轮 tick 调一次，内部 20 秒节流。 */
     static void check() {
         long now = SystemClock.elapsedRealtime();
         if (now - lastCheckAt < CHECK_MS) {

@@ -61,13 +61,10 @@ enum class AbScopeMenuAction {
 data class AbUiActions(
     /** 统一的配置更新入口：传入 (旧状态) -> 新状态，避免连点互相覆盖 */
     val onConfigChange: ((AbState) -> AbState) -> Unit,
-    val onRestartSystemUi: () -> Unit,
     val onUploadLogs: () -> Unit,
     val onAgreeUpload: () -> Unit,
     val onDenyUpload: () -> Unit,
     val onOpenUrl: (String) -> Unit,
-    val onOpenList: () -> Unit,
-    val onSelfCheck: () -> Unit,
     val onEnableAll: () -> Unit,
     val onExportLogs: () -> Unit,
     val onUpdateGithub: () -> Unit,
@@ -91,10 +88,7 @@ data class AbUiActions(
 internal object AbPage {
     /** v3.7.2：关于页，从首页卡片入口进入的二级页（图二样式） */
     const val ABOUT = "about"
-    const val ENGINE = "engine"
     const val CYCLE = "cycle"
-    const val LIST = "list"
-    const val STATUS = "status"
     const val GENERAL = "general"
     const val DOUYIN = "douyin"
     const val DRAMA = "drama"
@@ -110,10 +104,7 @@ internal object AbPage {
 
 internal fun pageTitle(page: String): String = when (page) {
     AbPage.ABOUT -> "关于"
-    AbPage.ENGINE -> "运行引擎与适配"
     AbPage.CYCLE -> "运行周期"
-    AbPage.LIST -> "生效名单"
-    AbPage.STATUS -> "状态栏与导航栏"
     AbPage.GENERAL -> "通用辅助"
     AbPage.DOUYIN -> "抖音"
     AbPage.DRAMA -> "红果短剧"
@@ -127,39 +118,6 @@ internal fun pageTitle(page: String): String = when (page) {
     AbPage.DONATE -> "公益与捐赠"
     else -> "设置"
 }
-
-/** 单选弹窗的候选项：value 落盘，label 展示。 */
-internal data class AbChoice(val value: String, val label: String, val summary: String = "")
-
-internal val ENGINE_CHOICES = listOf(
-    AbChoice("lsposed", "LSPosed 引擎", "在系统界面里 Hook，真隐藏 + 像素微移，需要 root"),
-    AbChoice("overlay", "无障碍覆盖层", "免 root，用覆盖层盖黑固定区域"),
-)
-
-internal val UI_STYLE_CHOICES = listOf(
-    AbChoice("hyperos", "小米 HyperOS"),
-    AbChoice("magicos", "荣耀 MagicOS"),
-    AbChoice("coloros", "OPPO ColorOS"),
-    AbChoice("originos", "vivo OriginOS"),
-    AbChoice("harmonyos", "华为 HarmonyOS"),
-    AbChoice("flyme", "魅族 Flyme"),
-    AbChoice("aosp", "原生 AOSP"),
-)
-
-internal val LIST_MODE_CHOICES = listOf(
-    AbChoice("white", "白名单", "名单内应用前台时不干预"),
-    AbChoice("black", "黑名单", "只有名单内应用才干预"),
-    AbChoice("off", "不使用名单", "所有应用都干预"),
-)
-
-internal fun uiStyleLabel(value: String): String =
-    UI_STYLE_CHOICES.firstOrNull { it.value == value }?.label ?: value
-
-internal fun engineLabel(value: String): String =
-    ENGINE_CHOICES.firstOrNull { it.value == value }?.label ?: value
-
-internal fun listModeLabel(value: String): String =
-    LIST_MODE_CHOICES.firstOrNull { it.value == value }?.label ?: value
 
 /**
  * 数据驱动的开关描述。UI 层只负责渲染，真正的值来自 [AbUiState.config]，
@@ -181,32 +139,12 @@ internal data class SpecGroup(
 /** 全部配置项目录：新增开关只在这里加一行，UI 不用改。 */
 internal object AbCatalog {
 
-    val statusBar = SpecGroup(
-        title = "状态栏与导航栏",
-        footer = "「常隐」仅对 LSPosed 引擎生效；覆盖层引擎按自身遮盖规则处理。",
-        specs = listOf(
-            BoolSpec("隐藏状态栏", "总闸打开后按周期隐藏状态栏", { it.enableStatusBar }, { s, v -> s.copy(enableStatusBar = v) }),
-            BoolSpec("隐藏导航栏", "按周期隐藏导航栏 / 手势条", { it.enableNav }, { s, v -> s.copy(enableNav = v) }),
-            BoolSpec("状态栏常隐", "不参与藏/显周期，一直保持隐藏", { it.statusBarAlwaysHide }, { s, v -> s.copy(statusBarAlwaysHide = v) }),
-            BoolSpec("导航栏常隐", "不参与藏/显周期，一直保持隐藏", { it.navBarAlwaysHide }, { s, v -> s.copy(navBarAlwaysHide = v) }),
-            BoolSpec("隐藏左侧时间", "隐藏状态栏时连时间一起清", { it.statusClockOn }, { s, v -> s.copy(statusClockOn = v) }),
-            BoolSpec("隐藏右侧图标", "隐藏信号 / 网络 / 电量", { it.statusIconsOn }, { s, v -> s.copy(statusIconsOn = v) }),
-            BoolSpec("连通知图标一起隐藏", "常驻通知图标也一起透明", { it.statusNotifyHide }, { s, v -> s.copy(statusNotifyHide = v) }),
-            BoolSpec("深色跟随", "系统深色时把目标 App 换成深色主题（需勾选 LSPosed 作用域）", { it.eyeDarkFollow }, { s, v -> s.copy(eyeDarkFollow = v) }),
-        ),
-    )
-
     val general = SpecGroup(
         title = "通用辅助",
-        footer = "覆盖层相关开关只在「无障碍覆盖层」引擎下生效。",
         specs = listOf(
-            BoolSpec("悬浮诗词", "在状态栏区域显示自定义文字", { it.enablePoem }, { s, v -> s.copy(enablePoem = v) }),
             BoolSpec("悬浮球", "显示悬浮控制球", { it.enableBall }, { s, v -> s.copy(enableBall = v) }),
             BoolSpec("诊断日志", "记录命中判定与注入自检，便于排查", { it.enableLog }, { s, v -> s.copy(enableLog = v) }),
-            BoolSpec("应用内遮盖", "覆盖层引擎下对固定区域做周期遮盖", { it.enableAppOverlay }, { s, v -> s.copy(enableAppOverlay = v) }),
-            BoolSpec("通知弹出时让开", "有通知横幅时顶部区域暂时不遮", { it.enableA11yYieldNotify }, { s, v -> s.copy(enableA11yYieldNotify = v) }),
-            BoolSpec("超级岛联动", "焦点通知出现时隐藏状态栏静态图标", { it.enableIslandLink }, { s, v -> s.copy(enableIslandLink = v) }),
-            BoolSpec("系统歌词联动", "状态栏歌词不随静态图标一起隐藏", { it.enableLyricLink }, { s, v -> s.copy(enableLyricLink = v) }),
+            BoolSpec("深色跟随", "系统深色时把目标 App 换成深色主题（需勾选 LSPosed 作用域）", { it.eyeDarkFollow }, { s, v -> s.copy(eyeDarkFollow = v) }),
             BoolSpec("快手左上角圆点兜底", "按形态遮掉左上角静止小圆点", { it.ksDotGuard }, { s, v -> s.copy(ksDotGuard = v) }),
             BoolSpec("直播区域保护", "对直播播放页固定区域做保护", { it.enableLive }, { s, v -> s.copy(enableLive = v) }),
         ),
@@ -269,13 +207,12 @@ internal object AbCatalog {
     )
 
     fun groups(page: String): List<SpecGroup> = when (page) {
-        AbPage.STATUS -> listOf(statusBar)
         AbPage.GENERAL -> listOf(general)
         AbPage.DOUYIN -> listOf(douyin)
         AbPage.DRAMA -> listOf(drama)
         AbPage.KUAISHOU -> listOf(kuaishou)
         AbPage.BILIBILI -> listOf(bilibili)
-        AbPage.ALL -> listOf(statusBar, general, douyin, drama, kuaishou, bilibili)
+        AbPage.ALL -> listOf(general, douyin, drama, kuaishou, bilibili)
         else -> emptyList()
     }
 }

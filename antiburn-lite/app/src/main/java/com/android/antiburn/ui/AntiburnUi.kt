@@ -129,7 +129,6 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
     // 纯 UI 状态（导航 / 页面栈 / 弹窗 / 悬浮球位置）全部留在 UI 层，功能层完全不感知。
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
-    var choice by rememberSaveable { mutableStateOf<String?>(null) }
     var ballX by rememberSaveable { mutableFloatStateOf(0f) }
     var ballY by rememberSaveable { mutableFloatStateOf(0f) }
     BackHandler(enabled = page != null) { page = null }
@@ -232,16 +231,16 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
                         0 -> AbHomePage(state, actions, colors, { page = it })
                         1 -> AbFeaturesPage(state, actions, dark, colors) { page = it }
                         // v3.7.2：第三个 tab 由「关于」改「设置」，承载原首页全部设置项。
-                        else -> AbSettingsPage(state, actions, dark, colors, { page = it }, { choice = it })
+                        else -> AbSettingsPage(state, actions, dark, colors) { page = it }
                     }
                 } else {
-                    AbSubPage(page!!, state, actions, dark, colors, { choice = it }, { page = it })
+                    AbSubPage(page!!, state, actions, dark, colors) { page = it }
                 }
             }
         }
 
         // 弹窗常驻在组合中，靠 visible 控制显隐（SKILL.md：禁止外包 if，否则丢退场动画）。
-        AbDialogs(state, actions, dark, choice) { choice = null }
+        AbDialogs(state, actions, dark)
 
         HintBar(
             Modifier
@@ -562,25 +561,16 @@ private fun AbSettingsPage(
     dark: Boolean,
     colors: CouiPageColors,
     openPage: (String) -> Unit,
-    openChoice: (String) -> Unit,
 ) {
     val c = state.config
-    // v3.7.2：原首页的「运行方式」+「设置入口」整体搬到这里；分组小字按要求去除。
+    // v3.8.0：运行引擎 / 界面适配方案 / 生效名单模式已移除，只留运行周期。
     Group(colors = colors) {
-        ChoiceRow("运行引擎", engineLabel(c.engine), colors) { openChoice("engine") }
-        Divider()
-        ChoiceRow("界面适配方案", uiStyleLabel(c.uiStyle), colors) { openChoice("uiStyle") }
-        Divider()
-        ChoiceRow("生效名单模式", listModeLabel(c.listMode), colors) { openChoice("listMode") }
-        Divider()
         ChoiceRow("运行周期", "${c.hideSec}s 隐藏 / ${c.showSec}s 显示", colors) { openPage(AbPage.CYCLE) }
     }
 
     Group(colors = colors) {
         val entries = listOf(
-            AbPage.STATUS to "状态栏与导航栏",
             AbPage.GENERAL to "通用辅助",
-            AbPage.LIST to "生效名单",
             AbPage.INJECT to "注入状态与一键全开",
             AbPage.ALL to "全部设置",
         )
@@ -762,13 +752,11 @@ private fun AbSubPage(
     actions: AbUiActions,
     dark: Boolean,
     colors: CouiPageColors,
-    openChoice: (String) -> Unit,
     openPage: (String) -> Unit,
 ) {
     when (page) {
         AbPage.ABOUT -> AbAboutPage(state, actions, colors, openPage)
         AbPage.CYCLE -> CycleGroup(state, actions, colors, dark)
-        AbPage.LIST -> ListGroup(state, actions, colors, dark, openChoice)
         AbPage.INJECT -> InjectGroup(actions, colors)
         AbPage.LINKS, AbPage.SUGGEST, AbPage.THANKS, AbPage.DONATE -> InfoGroup(page, actions, colors)
         else -> AbCatalog.groups(page).forEach { SpecGroupView(it, state, actions, colors, dark) }
@@ -816,61 +804,6 @@ private fun CycleGroup(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun ListGroup(
-    state: AbUiState,
-    actions: AbUiActions,
-    colors: CouiPageColors,
-    dark: Boolean,
-    openChoice: (String) -> Unit,
-) {
-    val c = state.config
-    val isBlack = c.listMode == "black"
-    var draft by rememberSaveable(c.listMode) {
-        mutableStateOf(if (isBlack) c.blackList else c.whiteList)
-    }
-    Group(
-        title = "生效名单",
-        colors = colors,
-        footer = "可直接填包名（逗号 / 换行分隔），也可打开应用选择页勾选。",
-    ) {
-        ChoiceRow("名单模式", listModeLabel(c.listMode), colors) { openChoice("listMode") }
-        Divider()
-        Column(Modifier.padding(16.dp)) {
-            TextField(
-                value = draft,
-                onValueChange = { draft = it },
-                maxLines = 6,
-                title = "名单内容",
-                placeholder = "com.example.app, com.example.other",
-                dark = dark,
-            )
-            Spacer(Modifier.height(8.dp))
-            Button(
-                text = "保存名单",
-                onClick = {
-                    actions.onConfigChange { s ->
-                        if (s.listMode == "black") s.copy(blackList = draft) else s.copy(whiteList = draft)
-                    }
-                },
-                style = CouiButtonStyle.Primary,
-            )
-        }
-        Divider()
-        Item(
-            onClick = actions.onOpenList,
-            title = { CouiText(text = "打开应用选择页", kind = CouiTextKind.ItemTitle, color = colors.title) },
-            trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
-        )
-        Divider()
-        Item(
-            onClick = actions.onSelfCheck,
-            title = { CouiText(text = "名单生效自检", kind = CouiTextKind.ItemTitle, color = colors.title) },
-            summary = { CouiText(text = "读取磁盘配置并说明命中判定方式", kind = CouiTextKind.ItemSummary, color = colors.summary) },
-        )
     }
 }
 
@@ -1005,8 +938,6 @@ private fun AbDialogs(
     state: AbUiState,
     actions: AbUiActions,
     dark: Boolean,
-    choice: String?,
-    onCloseChoice: () -> Unit,
 ) {
     val backdrop = rememberCouiWindowBackdrop()
     val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
@@ -1014,34 +945,6 @@ private fun AbDialogs(
     } else {
         null
     }
-
-    AbChoiceDialog(
-        visible = choice == "engine",
-        title = "运行引擎",
-        choices = ENGINE_CHOICES,
-        selectedValue = state.config.engine,
-        onSelect = { actions.onConfigChange { s -> s.copy(engine = it) } },
-        onDismiss = onCloseChoice,
-        dark = dark,
-    )
-    AbChoiceDialog(
-        visible = choice == "uiStyle",
-        title = "界面适配方案",
-        choices = UI_STYLE_CHOICES,
-        selectedValue = state.config.uiStyle,
-        onSelect = { actions.onConfigChange { s -> s.copy(uiStyle = it) } },
-        onDismiss = onCloseChoice,
-        dark = dark,
-    )
-    AbChoiceDialog(
-        visible = choice == "listMode",
-        title = "生效名单模式",
-        choices = LIST_MODE_CHOICES,
-        selectedValue = state.config.listMode,
-        onSelect = { actions.onConfigChange { s -> s.copy(listMode = it) } },
-        onDismiss = onCloseChoice,
-        dark = dark,
-    )
 
     // 上传日志同意：Dialog 常驻并传 visible，由库保留退场窗口。
     Dialog(
@@ -1093,61 +996,6 @@ private fun AbDialogs(
     )
 }
 
-@Composable
-private fun AbChoiceDialog(
-    visible: Boolean,
-    title: String,
-    choices: List<AbChoice>,
-    selectedValue: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-    dark: Boolean,
-) {
-    val backdrop = rememberCouiWindowBackdrop()
-    val material = if (CouiDialogDefaults.isMaterialSupported() && backdrop != null) {
-        CouiDialogDefaults.material(dark)
-    } else {
-        null
-    }
-    Dialog(
-        visible = visible,
-        onDismissRequest = onDismiss,
-        confirmAction = CouiDialogAction(text = "关闭", onClick = onDismiss),
-        dark = dark,
-        title = title,
-        backdrop = backdrop,
-        material = material,
-    ) {
-        val colors = CouiPageDefaults.themeColors(dark)
-        choices.forEachIndexed { i, c ->
-            if (i > 0) Divider()
-            Item(
-                onClick = { onSelect(c.value); onDismiss() },
-                title = { CouiText(text = c.label, kind = CouiTextKind.ItemTitle, color = colors.title) },
-                summary = if (c.summary.isEmpty()) null else {
-                    { CouiText(text = c.summary, kind = CouiTextKind.ItemSummary, color = colors.summary) }
-                },
-                trailing = {
-                    if (c.value == selectedValue) {
-                        Icon(
-                            AbIcons.Check,
-                            contentDescription = "已选中",
-                            tint = colors.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------- 折叠标题 / 液态玻璃返回键
-
-/**
- * 顶栏圆形液态玻璃返回键：COUI TopAppBarButton（API 34+），本身带 COUI 的
- * 按压缩放、点触光与拖拽越过触摸阈值后的跟手形变。API 34 以下退回宿主 M3 入口。
- */
 @Composable
 private fun LiquidBackButton(dark: Boolean, colors: CouiPageColors, onBack: () -> Unit) {
     if (Build.VERSION.SDK_INT >= 34) {
