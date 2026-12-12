@@ -1,14 +1,19 @@
 package com.android.antiburn
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.itos.coui.button.Button
-import com.itos.coui.dialog.CouiDialogDefaults
 import com.itos.coui.layout.CouiPageColors
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider
@@ -41,13 +45,18 @@ import com.itos.coui.theme.LocalCouiDarkTheme
  * [QuickPanelActivity] 里，与 AntiburnUi 共用同一套已验证的 COUI 接线。
  *
  * <p><b>v3.8.2</b>：从宿主进程的 ComposeView + Dialog 挪回 App 进程，根治快手闪退。
- * <b>v3.8.3</b> 三处调整：
+ * <b>v3.8.3</b>：圆润度改用 COUI 弹窗级示例（45dp 连续圆角）、背景透明、开关读
+ * [AbConf.load] 落盘的 [AbState] 并写 [AbConf.applyDiff]，与应用设置同源。
+ * <b>v3.8.4</b> 四点调整：
  * <ol>
- *   <li>圆润度改用 COUI 的<b>弹窗级</b>示例 [CouiDialogDefaults.shape]（45dp 连续圆角，
- *       与 CouiSheetDefaults.cornerRadius 同源），不再是页面卡片级的 CouiPageDefaults.shape；</li>
- *   <li>背景透明：Scaffold / 面板底色都改半透明，露出后面的界面与窗口 backdrop；</li>
- *   <li>开关与应用设置同源：读 [AbConf.load] 落盘的 [AbState]，写 [AbConf.applyDiff]。
- *       v3.8.2 读的是 App 进程 Config 的静态字段（默认 false），所以面板全关、应用全开。</li>
+ *   <li>贴底：根 Box 铺满整屏并 [Alignment.BottomCenter]，窗口属性在 setContent 之后设置
+ *       （见 [QuickPanelActivity]），面板从屏幕底部升起；</li>
+ *   <li>只留上方两角圆角，底部直角 —— 底部既然贴边，圆角没有意义；半径仍是 COUI
+ *       弹窗级的 45dp，与 [com.itos.coui.dialog.CouiDialogDefaults.getCornerRadius] 同源；</li>
+ *   <li>背景模糊：Activity 开系统跨窗口模糊（[android.view.Window.setBackgroundBlurRadius]），
+ *       面板底色半透明白，把后面虚化后的快手画面透出来；</li>
+ *   <li>整体用白的：dark=false，MaterialTheme / LocalCouiDarkTheme / COUI 组件配色
+ *       全部切浅色，面板底 [Color.White] 的半透明版本。</li>
  * </ol>
  *
  * <p>界面不模仿任何第三方模块截图，只按组件库自己的范式搭：Group / Item /
@@ -55,11 +64,22 @@ import com.itos.coui.theme.LocalCouiDarkTheme
  */
 @Composable
 fun QuickSettingsPanel(onDone: () -> Unit) {
-    val dark = true
+    val dark = false
     MaterialTheme(colorScheme = UiPalette.scheme(dark)) {
         CompositionLocalProvider(LocalCouiDarkTheme provides dark) {
             ProvideCouiMenuBackdrop { windowModifier ->
-                Box(Modifier.then(windowModifier)) {
+                Box(
+                    modifier = Modifier
+                        .then(windowModifier)
+                        .fillMaxSize()
+                        // 点面板以外的空白直接收起（无涟漪），全屏透明窗口不吞掉点击。
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDone,
+                        ),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
                     QuickPanelBody(onDone)
                 }
             }
@@ -69,8 +89,8 @@ fun QuickSettingsPanel(onDone: () -> Unit) {
 
 @Composable
 private fun QuickPanelBody(onDone: () -> Unit) {
-    val colors: CouiPageColors = CouiPageDefaults.themeColors(true)
-    // containerColor 必须透明：Scaffold 默认会铺一层不透明底色，把后面界面整片挡住。
+    val colors: CouiPageColors = CouiPageDefaults.themeColors(false)
+    // containerColor 必须透明：Scaffold 默认会铺一层不透明底色，把模糊后的界面整片挡住。
     Scaffold(containerColor = Color.Transparent) { _ ->
         QuickPanelContent(colors, onDone)
     }
@@ -86,10 +106,17 @@ private fun QuickPanelContent(colors: CouiPageColors, onDone: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 560.dp)
-            // COUI 弹窗级圆角：CouiDialogDefaults.shape = CouiShape(45dp, cornerWeight=3)。
-            .clip(CouiDialogDefaults.shape)
-            // 半透明：让窗口 backdrop 的模糊材质与后面的界面透出来（参考 ColorOS 分享面板）。
-            .background(colors.background.copy(alpha = 0.78f))
+            // 只有上方两角圆润，底部直角贴屏幕边。半径沿用 COUI 弹窗级 45dp。
+            .clip(RoundedCornerShape(topStart = PANEL_CORNER, topEnd = PANEL_CORNER))
+            // 半透明白：系统把窗口后面的画面模糊掉，这层白把模糊结果托成毛玻璃面板。
+            .background(Color.White.copy(alpha = 0.86f))
+            // 消费面板内部空白点击，避免穿透到外层 Box 的「点空白收起」。
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            )
+            .navigationBarsPadding()
             .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = 20.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(CouiPageDefaults.groupSpacing),
@@ -124,7 +151,7 @@ private fun QuickPanelContent(colors: CouiPageColors, onDone: () -> Unit) {
                     summary = {
                         CouiText(text = row.summary, kind = CouiTextKind.ItemSummary, color = colors.summary)
                     },
-                    trailing = { Switch(checked = checked, onCheckedChange = null, dark = true) },
+                    trailing = { Switch(checked = checked, onCheckedChange = null, dark = false) },
                 )
             }
         }
@@ -135,6 +162,8 @@ private fun QuickPanelContent(colors: CouiPageColors, onDone: () -> Unit) {
         )
     }
 }
+
+private val PANEL_CORNER = 45.dp
 
 /**
  * 面板和 ConfStore 同在 App 进程，走与应用设置完全相同的 [AbConf.applyDiff]
