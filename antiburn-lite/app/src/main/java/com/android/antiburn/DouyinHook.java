@@ -6435,9 +6435,18 @@ public final class DouyinHook {
     }
 
     /**
-     * v3.0.6 P3：下方标题栏收集。三 App 各自精确三元锚点；红果门控不进本方法。
+     * v3.0.6 P3：下方标题栏收集。三 App 各自精确锚点；红果门控不进本方法。
      * 只收叶子 TextView，不收父容器，因此作者行/声明/视频画面天然不受影响。
-     * 排除项（其类名/id/parent 三条件都不符，天然不命中）：
+     *
+     * <p>v3.7.7 快手适配：旧版把快手描述锚点写死成
+     * 「类名 CaptionTextView + id element_caption_label」双条件。用户抓树实证新版快手
+     * 已把该类改为 android.widget.TextView（getSimpleName=TextView），类名条件失配 →
+     * 永远收不到 →「底部字幕」开关开了也没反应。改为只用 id 精确匹配：
+     * element_caption_label 是快手自定义、语义明确（描述标签）、不参与混淆的 id，
+     * 与互动数字（DuxTextView/点赞评论收藏数）不同名，不会踩 isBadgeForbidden 红线。
+     * 类名易变、id 稳定，故去掉类名依赖。</p>
+     *
+     * 排除项（其 id/parent 条件都不符，天然不命中）：
      *   快手 user_name_text_view / general_entry_title / slide_play_photo_disclaimer_text；
      *   抖音 DmtTextView#title（@作者）；B站 StoryUpNameWidget#name / creative_text。
      */
@@ -6456,8 +6465,7 @@ public final class DouyinHook {
             String cls = c.getClass().getSimpleName();
             String id = resName(c);
             boolean hit =
-                    (isKuaishou && "CaptionTextView".equals(cls)
-                            && "element_caption_label".equals(id))
+                    (isKuaishou && "element_caption_label".equals(id))
                     || (!isVideoApp && !isDrama && "ScrollMentionTextView".equals(cls)
                             && "desc".equals(id) && "FeedDescParentLayout".equals(pcls))
                     || (isBilibili && "StoryTitleWidget".equals(cls)
