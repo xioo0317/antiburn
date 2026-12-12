@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -59,6 +60,10 @@ import com.itos.coui.theme.LocalCouiDarkTheme
  *       全部切浅色，面板底 [Color.White] 的半透明版本。</li>
  * </ol>
  *
+ * <p><b>v3.8.5</b>：修复 v3.8.4 面板跑到最上面 —— COUI 的 Scaffold 用 SubcomposeLayout
+ * 把 content 撑满整屏，外层 Box 的 BottomCenter 对它完全无效，Content 从顶部开始排。
+ * 真正的贴底对齐改放在 Scaffold 的 content 里，再垫一层 fillMaxSize 的 Box。</p>
+ *
  * <p>界面不模仿任何第三方模块截图，只按组件库自己的范式搭：Group / Item /
  * Divider / Switch / Button / CouiText 的标准组合。</p>
  */
@@ -78,7 +83,6 @@ fun QuickSettingsPanel(onDone: () -> Unit) {
                             indication = null,
                             onClick = onDone,
                         ),
-                    contentAlignment = Alignment.BottomCenter,
                 ) {
                     QuickPanelBody(onDone)
                 }
@@ -91,8 +95,19 @@ fun QuickSettingsPanel(onDone: () -> Unit) {
 private fun QuickPanelBody(onDone: () -> Unit) {
     val colors: CouiPageColors = CouiPageDefaults.themeColors(false)
     // containerColor 必须透明：Scaffold 默认会铺一层不透明底色，把模糊后的界面整片挡住。
-    Scaffold(containerColor = Color.Transparent) { _ ->
-        QuickPanelContent(colors, onDone)
+    // COUI Scaffold 用 SubcomposeLayout 把 content 撑满，外层 Box 的对齐吞不掉它；
+    // 且默认 windowInsets 会把底部导航栏区域让出来，贴边面板会在手势条上方留缝。
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) { _ ->
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            QuickPanelContent(colors, onDone)
+        }
     }
 }
 
