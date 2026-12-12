@@ -255,12 +255,13 @@ private fun AbContent(state: AbUiState, actions: AbUiActions, dark: Boolean) {
 // ---------------------------------------------------------------- 运行状态卡片（KernelSU 图一两态）
 
 /**
- * v3.7.5：首页顶部运行状态卡，严格照 KernelSU 首页「工作中」卡片复刻成两态。
+ * v3.7.6：首页顶部运行状态卡，按 KernelSU 首页卡的真实长宽比（约 3.06:1）复刻成两态。
  *
- * <p>照图取色与布局（来自 KSU 真机截图，非 MIUI 原生控件，全部用 Compose 自绘）：
- * 工作中 = 薄荷绿底 #DEFAE4 + 近黑粗体「工作中」+「版本：…」+ 引擎行，
- * 右下角一个绿色圆环对勾徽章（#36D2 67）溢出卡片、被裁掉只露约一半；
- * 未工作 = KSU「未安装」那样的白卡（不改色），不显示对勾章、文案改为检查提示。
+ * <p>照 KSU 真机截图取色与布局（非 MIUI 原生控件，全部 Compose 自绘）：
+ * 工作中 = 薄荷绿底 #DEFAE4 + 近黑粗体「工作中」，卡内只保留这一行状态字，
+ * 不再显示版本/引擎行，卡片做扁（高度按 KSU 比例从 150dp 收到 108dp）；
+ * 右下角绿色圆环对勾徽章（#36D267）负 offset 压过卡片右/下边缘，被裁成只露半个。
+ * 未工作 = KSU「未安装」那样的白卡（不改色），不显示对勾章、字色随主题。
  * 状态判定不变：配置已加载 && Root 已授权 && 作用域已勾齐 && 总开关打开。</p>
  *
  * <p>徽章用 Canvas 画「粗描边圆环 + 对勾」，靠 Box 的 clip 把溢出卡片的部分裁掉，
@@ -277,57 +278,38 @@ private fun WorkingStateCard(state: AbUiState, colors: CouiPageColors) {
 
     val cardBg = if (working) cardGreen else colors.card
     val titleColor = if (working) ink else colors.title
-    val lineColor = if (working) Color(0xFF2B2F33) else colors.summary
 
+    // KSU 卡片宽高比约 3.06:1；屏宽约 360dp、左右各 16dp → 卡宽约 328dp → 高约 108dp。
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = CouiPageDefaults.horizontalMargin, vertical = CouiPageDefaults.groupSpacing)
-            .height(150.dp)
+            .height(108.dp)
             .clip(CouiPageDefaults.shape) // 关键：裁掉右下溢出卡片的那半个对勾章
             .background(cardBg),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        // 左侧三行文字：工作中 / 版本：vX / 引擎行，靠左分布，给右下徽章让出空间。
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(start = CouiPageDefaults.rowPadding, top = 20.dp, bottom = 18.dp, end = 96.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                M3Text(
-                    text = if (working) "工作中" else "未工作",
-                    color = titleColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 30.sp,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.height(6.dp))
-                M3Text(
-                    text = "版本：v${BuildConfig.VERSION_NAME}",
-                    color = lineColor,
-                    fontSize = 17.sp,
-                    maxLines = 1,
-                )
-            }
-            M3Text(
-                text = if (working) engineLabel(state.config.engine) else "请检查 Root、作用域与总开关",
-                color = lineColor,
-                fontSize = 17.sp,
-                maxLines = 1,
-            )
-        }
+        // 卡内只保留「工作中 / 未工作」一行大字，字号按 KSU 约 30sp、占卡高约 1/4。
+        M3Text(
+            text = if (working) "工作中" else "未工作",
+            color = titleColor,
+            fontWeight = FontWeight.Bold,
+            fontSize = 30.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(start = CouiPageDefaults.rowPadding),
+        )
 
         // 右下角圆环对勾徽章：负 offset 让它压过卡片右/下边缘，被父 Box 的 clip 裁成半个。
+        // 卡片由 150dp 收到 108dp，徽章同比缩小 112→84dp、offset 同比例调整，露半个不变。
         if (working) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 26.dp, y = 30.dp)
-                    .size(112.dp),
+                    .offset(x = 20.dp, y = 22.dp)
+                    .size(84.dp),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 11.dp.toPx()
+                    val stroke = 8.dp.toPx()
                     val d = size.minDimension
                     val r = d / 2f - stroke
                     val c = androidx.compose.ui.geometry.Offset(d / 2f, d / 2f)
