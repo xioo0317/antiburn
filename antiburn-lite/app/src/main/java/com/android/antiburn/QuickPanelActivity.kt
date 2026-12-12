@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import kotlin.math.roundToInt
 
 /**
  * v3.8.2「快捷设置」面板宿主 Activity：被快手进程用显式 Intent 拉起，覆盖在快手上，
@@ -24,9 +25,9 @@ import androidx.activity.compose.setContent
  * <p><b>v3.8.4</b>：窗口属性改到 setContent <b>之后</b>设置 —— setContent 会触发
  * PhoneWindow.generateLayout()，在 windowIsTranslucent（floating 窗口）分支里会把
  * layout 重置成 WRAP_CONTENT，把此前设的 Gravity.BOTTOM / MATCH_PARENT 覆盖掉。
- * <b>v3.8.6</b>：撤掉系统跨窗口模糊（FLAG_BLUR_BEHIND / setBackgroundBlurRadius），
- * 模糊改由 COUI 组件层的 drawCouiBackdrop 负责（见 [QuickSettingsUi]），
- * 这里只留一层很淡的 dim 把面板托起来。</p>
+ * <b>v3.8.6</b> 一度撤掉系统模糊改用 COUI 组件层毛玻璃；<b>v3.8.7</b> 按反馈改回系统
+ * 跨窗口模糊（SurfaceFlinger 对窗口后面整个画面做高斯模糊），并把半径从 24dp 提到
+ * 48dp、贴近系统 150px 上限，强度明显更高；COUI 面板材质与固定顶栏保留。</p>
  */
 class QuickPanelActivity : ComponentActivity() {
 
@@ -36,6 +37,8 @@ class QuickPanelActivity : ComponentActivity() {
             QuickSettingsPanel { finish() }
         }
         // 必须晚于 setContent：否则会被 generateLayout() 的 floating 分支覆盖。
+        val blurPx = (BLUR_RADIUS_DP * resources.displayMetrics.density).roundToInt()
+            .coerceAtMost(MAX_BLUR_RADIUS_PX)
         window.apply {
             setGravity(Gravity.BOTTOM)
             setLayout(
@@ -43,10 +46,32 @@ class QuickPanelActivity : ComponentActivity() {
                 WindowManager.LayoutParams.MATCH_PARENT,
             )
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            // 很淡的压暗，面板本体是 COUI 的半透明白色毛玻璃材质。
+            // 很淡的压暗，主要层次交给高斯模糊；面板本体是 COUI 半透明白色毛玻璃。
             setDimAmount(0.10f)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // 系统跨窗口模糊（API 31+，minSdk 33）：FLAG_BLUR_BEHIND 设强度，
+            // setBackgroundBlurRadius 是官方接替接口，两者写同一个 blurBehindRadius。
+            // SurfaceFlinger 对窗口后面的快手整屏画面做高斯模糊，强度由半径决定。
+            // 系统关闭「允许窗口模糊」时是 no-op，白面板与遮罩依旧正常。
+            addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val lp = attributes
+            lp.setBlurBehindRadius(blurPx)
+            setAttributes(lp)
+            setBackgroundBlurRadius(blurPx)
         }
-        XposedInit.diagForce("QSET panel created blur=coui")
+        val blurOn = try {
+            window.windowManager.isCrossWindowBlurEnabled()
+        } catch (t: Throwable) {
+            false
+        }
+        XposedInit.diagForce("QSET panel created blur=" + blurOn + " radius=" + blurPx + "px")
+    }
+
+    private companion object {
+        /** v3.8.4 是 24dp；这里加倍到 48dp，按 density 换算后贴近系统上限。 */
+        const val BLUR_RADIUS_DP = 48f
+
+        /** SurfaceFlinger 的跨窗口模糊半径上限（px），超过会被 clamp。 */
+        const val MAX_BLUR_RADIUS_PX = 150
     }
 }

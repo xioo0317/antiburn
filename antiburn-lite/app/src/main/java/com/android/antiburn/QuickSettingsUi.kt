@@ -28,9 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.itos.coui.backdrop.CouiBackdrop
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.drawCouiBackdrop
 import com.itos.coui.button.Button
 import com.itos.coui.layout.CouiPageColors
 import com.itos.coui.layout.CouiPageDefaults
@@ -39,7 +36,6 @@ import com.itos.coui.layout.Group
 import com.itos.coui.layout.Item
 import com.itos.coui.layout.Scaffold
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
-import com.itos.coui.menu.rememberCouiWindowBackdrop
 import com.itos.coui.switch.Switch
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
@@ -49,22 +45,14 @@ import com.itos.coui.theme.LocalCouiDarkTheme
  * v3.8.1「快捷设置」面板内容：用 COUI-Kit 的 Compose 组件画，跑在<b>本 App 进程</b>的
  * [QuickPanelActivity] 里，与 AntiburnUi 共用同一套已验证的 COUI 接线。
  *
- * <p><b>v3.8.2</b>：从宿主进程的 ComposeView + Dialog 挪回 App 进程，根治快手闪退。
- * <b>v3.8.3</b>：圆润度改用 COUI 弹窗级示例（45dp 连续圆角）、背景透明、开关读
- * [AbConf.load] 落盘的 [AbState] 并写 [AbConf.applyDiff]，与应用设置同源。
- * <b>v3.8.4</b>：贴底、只留顶部圆角、系统跨窗口模糊、整体白色系。
- * <b>v3.8.5</b>：贴底对齐下沉到 COUI Scaffold 的 content 内，修掉面板跑到最上面。</p>
+ * <p>版本沿革：v3.8.2 挪回 App 进程根治快手闪退；v3.8.3 弹窗级圆角 + 开关与应用设置同源；
+ * v3.8.4 贴底 / 只留顶部圆角 / 系统跨窗口模糊 / 白色系；v3.8.5 贴底对齐下沉到
+ * COUI Scaffold 的 content 内；v3.8.6 试过 COUI drawCouiBackdrop + 固定顶栏。</p>
  *
- * <p><b>v3.8.6</b> 两项调整：
- * <ol>
- *   <li>模糊换成 COUI 组件库的 [drawCouiBackdrop]：按面板 shape 裁剪，对
- *       [rememberCouiWindowBackdrop] 采集的窗口 backdrop 应用 CouiBackdropEffectScope.blur
- *       （Compose BlurEffect 高斯模糊），再叠一层半透明白色材质；撤掉系统
- *       FLAG_BLUR_BEHIND / setBackgroundBlurRadius。采集层单独铺在面板下方，
- *       不把面板自己的内容也采样进去。</li>
- *   <li>固定顶栏：「防止烧屏 · 快捷设置」标题 + 「完成」按钮放在外层 Column，
- *       不进 verticalScroll；摘要 / Group 开关列表 / 底部提示才在滚动区里。</li>
- * </ol>
+ * <p><b>v3.8.7</b>：按反馈放弃 COUI backdrop 模糊（跨应用透明浮层里它采不到快手画面），
+ * 回到系统跨窗口高斯模糊（半径由 24dp 提到 48dp，见 [QuickPanelActivity]），
+ * 面板底恢复半透明白；<b>固定顶栏保留</b> —— 「防止烧屏 · 快捷设置」标题 +
+ * 「完成」按钮不进 verticalScroll，只有摘要 / Group 开关列表 / 底部提示滚动。</p>
  *
  * <p>界面不模仿任何第三方模块截图，只按组件库自己的范式搭：Group / Item /
  * Divider / Switch / Button / CouiText 的标准组合。</p>
@@ -74,36 +62,27 @@ fun QuickSettingsPanel(onDone: () -> Unit) {
     val dark = false
     MaterialTheme(colorScheme = UiPalette.scheme(dark)) {
         CompositionLocalProvider(LocalCouiDarkTheme provides dark) {
-            // LocalCouiMenuBackdrop 是库内 internal，外部拿不到；用官方公开入口
-            // rememberCouiWindowBackdrop() 自己持有 CouiBackdrop，再显式 Provide 给组件树。
-            val backdrop = rememberCouiWindowBackdrop()
-            if (backdrop != null) {
-                ProvideCouiMenuBackdrop(backdrop) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            // 点面板以外的空白直接收起（无涟漪），全屏透明窗口不吞掉点击。
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onDone,
-                            ),
-                    ) {
-                        // COUI 模糊的采集层：只铺窗口背景，避免把面板自身内容也采进 backdrop。
-                        Box(Modifier.fillMaxSize().couiBackdrop(backdrop))
-                        QuickPanelBody(onDone, backdrop)
-                    }
+            ProvideCouiMenuBackdrop { backdropModifier ->
+                Box(
+                    modifier = Modifier
+                        .then(backdropModifier)
+                        .fillMaxSize()
+                        // 点面板以外的空白直接收起（无涟漪），全屏透明窗口不吞掉点击。
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDone,
+                        ),
+                ) {
+                    QuickPanelBody(onDone)
                 }
-            } else {
-                // GraphicsLayer 不可用时库返回 null，退回纯半透明白底，面板仍可用。
-                QuickPanelBody(onDone, null)
             }
         }
     }
 }
 
 @Composable
-private fun QuickPanelBody(onDone: () -> Unit, backdrop: CouiBackdrop?) {
+private fun QuickPanelBody(onDone: () -> Unit) {
     val colors: CouiPageColors = CouiPageDefaults.themeColors(false)
     // containerColor 必须透明：Scaffold 默认会铺一层不透明底色，把模糊后的界面整片挡住。
     // COUI Scaffold 用 SubcomposeLayout 把 content 撑满，外层 Box 的对齐吞不掉它；
@@ -117,36 +96,25 @@ private fun QuickPanelBody(onDone: () -> Unit, backdrop: CouiBackdrop?) {
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            QuickPanelContent(colors, onDone, backdrop)
+            QuickPanelContent(colors, onDone)
         }
     }
 }
 
 @Composable
-private fun QuickPanelContent(colors: CouiPageColors, onDone: () -> Unit, backdrop: CouiBackdrop?) {
+private fun QuickPanelContent(colors: CouiPageColors, onDone: () -> Unit) {
     // 与应用设置读的是同一份 AbState（AbConf.load），不是 Config 静态字段。
     var state by remember { mutableStateOf(AbConf.load()) }
     val rows = remember { quickRows() }
-
-    // COUI 的模糊：drawCouiBackdrop 按 shape 裁剪、用 BlurEffect 模糊 backdrop，
-    // 再叠一层半透明白色材质（onDrawSurface）。拿不到 backdrop 时退回普通白底。
-    val panelBack: Modifier = if (backdrop != null) {
-        Modifier.drawCouiBackdrop(
-            backdrop = backdrop,
-            shape = { PANEL_SHAPE },
-            effects = { blur(COUI_BLUR_RADIUS.toPx()) },
-            onDrawSurface = { drawRect(Color.White.copy(alpha = 0.82f)) },
-        )
-    } else {
-        Modifier.background(Color.White.copy(alpha = 0.82f))
-    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 560.dp)
+            // 只有上方两角圆润，底部直角贴屏幕边。半径沿用 COUI 弹窗级 45dp。
             .clip(PANEL_SHAPE)
-            .then(panelBack)
+            // 半透明白：系统高斯模糊把窗口后面的快手画面糊掉，这层白把结果托成毛玻璃面板。
+            .background(Color.White.copy(alpha = 0.82f))
             // 消费面板内部空白点击，避免穿透到外层 Box 的「点空白收起」。
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -213,9 +181,6 @@ private fun QuickPanelContent(colors: CouiPageColors, onDone: () -> Unit, backdr
 
 /** 只有上方两角圆润，底部直角贴屏幕边；半径沿用 COUI 弹窗级 45dp。 */
 private val PANEL_SHAPE = RoundedCornerShape(topStart = 45.dp, topEnd = 45.dp)
-
-/** COUI backdrop 模糊半径（走 CouiBackdropEffectScope.blur 的 BlurEffect）。 */
-private val COUI_BLUR_RADIUS = 24.dp
 
 /**
  * 面板和 ConfStore 同在 App 进程，走与应用设置完全相同的 [AbConf.applyDiff]
