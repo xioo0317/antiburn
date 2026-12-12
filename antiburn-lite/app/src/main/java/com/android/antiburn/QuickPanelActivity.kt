@@ -32,7 +32,9 @@ class QuickPanelActivity : ComponentActivity() {
                 WindowManager.LayoutParams.WRAP_CONTENT,
             )
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setDimAmount(0.45f)
+            // v3.8.3：从 0.45 降到 0.18 —— 背景要透出后面的界面，
+            // 只留一层很淡的遮罩把面板托起来（面板自身用 COUI 弹窗级圆角 + 半透明底）。
+            setDimAmount(0.18f)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
         setContent {

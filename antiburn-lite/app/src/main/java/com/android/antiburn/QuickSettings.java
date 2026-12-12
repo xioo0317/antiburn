@@ -25,8 +25,12 @@ import com.android.antiburn.compat.callbacks.XC_LoadPackage;
  *
  * <p><b>v3.8.2 修复</b>：v3.8.1 在宿主进程里塞 ComposeView + Dialog，组合帧抛异常
  * 逃逸 try/catch 直接杀掉快手主线程（日志只有 QSET shown、没有 FATAL）。现在本文件
- * 只负责「什么时候弹」—— 用一个显式 Intent 拉起本 App 进程的 {@link QuickPanelActivity}，
- * 宿主进程不再加载任何 Compose / COUI / Dialog 代码。</p>
+ * 只负责「什么时候弹」，宿主进程不再加载任何 Compose / COUI / Dialog 代码。</p>
+ *
+ * <p><b>v3.8.3</b>：普通 {@code startActivity} 属于「应用 → 应用」跳转，ColorOS / 一加
+ * 会弹「允许跳转到 XX」的系统确认框，音量组合键等于先弹权限弹窗再弹设置。改为
+ * 由 root shell 用 {@code am start} 发起（调用者是 shell/root uid，不走应用间跳转确认），
+ * 这条链路全程走 root，无 root 时才退回普通 Intent。</p>
  */
 public final class QuickSettings {
 
@@ -120,8 +124,8 @@ public final class QuickSettings {
         XposedInit.diagForce("QSET trigger both-volume");
         if (param.thisObject instanceof Activity) {
             try {
-                // dispatchKeyEvent 一定在主线程；startActivity 是同步 Binder 调用，
-                // 真正的 Activity 启动与组合由系统下一轮消息泵执行，不在按键栈里。
+                // dispatchKeyEvent 一定在主线程；launch 内部起独立线程跑 su，
+                // 不把 4s 超时的 root 调用放进按键栈。
                 launch((Activity) param.thisObject);
             } catch (Throwable t) {
                 XposedInit.diagForce("QSET launch FAILED: " + android.util.Log.getStackTraceString(t));
@@ -136,20 +140,45 @@ public final class QuickSettings {
     }
 
     /**
-     * 用显式 Intent 拉起本 App 的快捷设置浮层。
-     *
-     * <p>必须写死包名 + 类名：模块代码跑在快手进程里，{@code new Intent(ctx, Xxx.class)}
-     * 会被解析成「快手 com.smile.gifmaker 包下的 XxxActivity」，直接 ActivityNotFoundException。
-     * 不加 FLAG_ACTIVITY_NEW_TASK，让面板跟随调用者 task，返回键 / 「完成」直接回快手；
-     * CLEAR_TOP 保证连按不会叠出好几层。</p>
+     * root shell 发起的启动命令：调用者 uid 是 shell/root，不触发「允许跳转到 XX」确认。
+     * {@code --activity-clear-task} 是必须的：am start 会落到本 App 的 task，
+     * 若里面还留着不透明的 MainActivity，透明面板背后就是设置界面而不是快手。
+     * 清成只含面板的空 task，translucent 窗口下方才会继续绘制快手界面。
      */
-    private static void launch(Activity a) {
-        Intent i = new Intent();
-        i.setPackage("com.android.antiburn");
-        i.setComponent(new ComponentName("com.android.antiburn",
-                "com.android.antiburn.QuickPanelActivity"));
-        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        a.startActivity(i);
-        XposedInit.diagForce("QSET launch ok");
+    private static final String ROOT_START_CMD =
+            "am start -n com.android.antiburn/com.android.antiburn.QuickPanelActivity"
+                    + " --activity-clear-task --activity-single-top --activity-no-animation";
+
+    /**
+     * 拉起本 App 的快捷设置浮层：优先 root（{@code am start}），失败才退回普通 Intent。
+     *
+     * <p>模块代码跑在快手进程里，{@code new Intent(ctx, Xxx.class)} 会被解析成
+     * 「快手 com.smile.gifmaker 包下的 XxxActivity」，所以兜底路径也必须写死包名 + 类名。
+     * su 是同步阻塞调用（4s 超时），放独立线程不卡宿主主线程。</p>
+     */
+    private static void launch(final Activity a) {
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                ok = ConfStore.execSu(ROOT_START_CMD);
+            } catch (Throwable ignored) {
+            }
+            if (ok) {
+                XposedInit.diagForce("QSET launch root ok");
+                return;
+            }
+            XposedInit.diagForce("QSET launch root FAILED, fallback");
+            try {
+                Intent i = new Intent();
+                i.setPackage("com.android.antiburn");
+                i.setComponent(new ComponentName("com.android.antiburn",
+                        "com.android.antiburn.QuickPanelActivity"));
+                i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                a.startActivity(i);
+            } catch (Throwable t) {
+                XposedInit.diagForce("QSET launch FAILED: "
+                        + android.util.Log.getStackTraceString(t));
+            }
+        }, "ab-qset-launch").start();
     }
 }

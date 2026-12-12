@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -1073,6 +1074,23 @@ private fun BurnInProtectApp() {
                 }
             }
         }
+    }
+
+    // v3.8.3：快捷设置面板在另一个窗口用 AbConf.applyDiff 直接写盘，
+    // 回到设置界面时重新读一次，避免应用设置还停在面板改动前的旧值。
+    val pendingNow by rememberUpdatedState(pendingSave)
+    DisposableEffect(hostActivity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && pendingNow == null) {
+                scope.launch {
+                    val fresh = withContext(Dispatchers.IO) { AbConf.load() }
+                    state = fresh
+                    savedState = fresh
+                }
+            }
+        }
+        hostActivity?.lifecycle?.addObserver(observer)
+        onDispose { hostActivity?.lifecycle?.removeObserver(observer) }
     }
 
     // 函数式更新：回调里读到的永远是最新 state，同一重组内连点多个开关行不会互相覆盖
