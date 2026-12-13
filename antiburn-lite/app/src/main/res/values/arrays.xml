@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      LSPosed 动态作用域的「推荐作用域」：v3.8.0 起只声明四个短视频 App。
-      系统 UI（com.android.systemui）状态栏/导航栏适配整条链路已移除，不再请求注入。
+      LSPosed 动态作用域的「推荐作用域」。
+
+      v3.8.8：
+      - 恢复 com.android.systemui —— 这是 OPPO / ColorOS 系统界面的包名，
+        v3.8.0 缩减「其他系统 UI 状态栏适配」时被连带删掉，现加回推荐清单，
+        让模块重新具备注入系统界面的入口（状态栏规则后续适配）。
+      - 新增两个漫剧 App：com.kylin.read（红果免费漫剧，归红果短剧设置页）、
+        com.tencent.kairos（火龙免费漫剧，单开「火龙漫剧」设置页）。
+        本轮只加作用域与设置页，隐藏规则留待后续适配。
 
       xposed_scope 只是推荐清单，LSPosed 会与设备上已安装的应用取交集展示；
       最终勾不勾、注不注入由用户在 LSPosed 管理器里自己决定，模块只用
@@ -10,6 +17,8 @@
       VideoApps 用前缀匹配覆盖渠道包 / 极速版 / HD / 概念版 / 国际版变体。
     -->
     <string-array name="xposed_scope">
+        <!-- 系统界面：OPPO / ColorOS 状态栏（v3.8.8 恢复） -->
+        <item>com.android.systemui</item>
         <!-- 抖音：主包 + 真机实证的渠道包 .mobile（OPPO）+ 极速版 -->
         <item>com.ss.android.ugc.aweme</item>
         <item>com.ss.android.ugc.aweme.mobile</item>
@@ -17,6 +26,8 @@
         <!-- 红果短剧：国内版 + 谷歌版 -->
         <item>com.phoenix.read</item>
         <item>com.phoenix.read.oversea.gp</item>
+        <!-- 红果免费漫剧（v3.8.8 新增，归红果短剧设置页） -->
+        <item>com.kylin.read</item>
         <!-- 快手：主包 + 极速版 -->
         <item>com.smile.gifmaker</item>
         <item>com.kuaishou.nebula</item>
@@ -27,5 +38,7 @@
         <item>com.bilibili.app.blue</item>
         <!-- v3.5.2：国际版主包（id 104 真机，vivo PD2408） -->
         <item>com.bilibili.intl</item>
+        <!-- 火龙免费漫剧（v3.8.8 新增，单开「火龙漫剧」设置页） -->
+        <item>com.tencent.kairos</item>
     </string-array>
 </resources>

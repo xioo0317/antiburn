@@ -524,6 +524,8 @@ private fun AbFeaturesPage(
             Triple(AbPage.DRAMA, "红果短剧", AbCatalog.drama),
             Triple(AbPage.KUAISHOU, "快手", AbCatalog.kuaishou),
             Triple(AbPage.BILIBILI, "哔哩哔哩", AbCatalog.bilibili),
+            // v3.8.8：火龙免费漫剧单开一页；红果免费漫剧不单开，归红果短剧页。
+            Triple(AbPage.KAIROS, "火龙漫剧", AbCatalog.kairos),
         )
         entries.forEachIndexed { i, (key, label, group) ->
             if (i > 0) Divider()
@@ -532,7 +534,9 @@ private fun AbFeaturesPage(
                 title = { CouiText(text = label, kind = CouiTextKind.ItemTitle, color = colors.title) },
                 summary = {
                     CouiText(
-                        text = "已开启 ${group.specs.count { it.get(state.config) }} / ${group.specs.size} 项",
+                        // 空规则的新页面不显示「0 / 0 项」，如实写明规则待适配。
+                        text = if (group.specs.isEmpty()) "规则待适配"
+                        else "已开启 ${group.specs.count { it.get(state.config) }} / ${group.specs.size} 项",
                         kind = CouiTextKind.ItemSummary,
                         color = colors.summary,
                     )

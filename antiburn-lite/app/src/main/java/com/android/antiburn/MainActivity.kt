@@ -1255,12 +1255,16 @@ private fun BurnInProtectApp() {
     // 启动时静默自检一次：勾齐则首页显示图二完成态，缺则显示图一警告态。
     LaunchedEffect(Unit) { refreshScopeCard() }
 
-    /** 把包名映射到应用组中文名，用于按组去重（与 LspScope.zhCard 同口径）。 */
+    /** 把包名映射到应用组中文名，用于按组去重（与 LspScope.zhCard 同口径）。
+     *  v3.8.8：系统界面与两个新增漫剧 App 各占独立一组，避免 distinctBy 把它们合并漏掉。 */
     fun groupNameOf(pkg: String): String = when {
         pkg.contains("aweme") -> "抖音"
         pkg.contains("phoenix.read") -> "红果短剧"
         pkg.contains("gifmaker") || pkg.contains("kuaishou") -> "快手"
         pkg.contains("bili") -> "哔哩哔哩"
+        pkg == "com.android.systemui" -> "系统界面"
+        pkg.startsWith("com.kylin.read") -> "红果免费漫剧"
+        pkg.startsWith("com.tencent.kairos") -> "火龙漫剧"
         else -> ""
     }
 

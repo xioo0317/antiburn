@@ -94,6 +94,8 @@ internal object AbPage {
     const val DRAMA = "drama"
     const val KUAISHOU = "kuaishou"
     const val BILIBILI = "bilibili"
+    /** v3.8.8：火龙免费漫剧（com.tencent.kairos）单开的设置页，规则待后续适配。 */
+    const val KAIROS = "kairos"
     const val INJECT = "inject"
     const val ALL = "all"
     const val LINKS = "links"
@@ -110,6 +112,7 @@ internal fun pageTitle(page: String): String = when (page) {
     AbPage.DRAMA -> "红果短剧"
     AbPage.KUAISHOU -> "快手"
     AbPage.BILIBILI -> "哔哩哔哩"
+    AbPage.KAIROS -> "火龙漫剧"
     AbPage.INJECT -> "注入状态"
     AbPage.ALL -> "全部设置"
     AbPage.LINKS -> "相关链接"
@@ -166,6 +169,9 @@ internal object AbCatalog {
 
     val drama = SpecGroup(
         title = "红果短剧",
+        // v3.8.8：红果免费漫剧（com.kylin.read）归本页管理，不单开设置页；
+        // 它的作用域已单独加入推荐清单，隐藏规则待后续版本适配。
+        footer = "含「红果免费漫剧」（com.kylin.read）：共用本页设置，其作用域已单独加入推荐清单；隐藏规则待后续版本适配。",
         specs = listOf(
             BoolSpec("顶部区域", "", { it.enableDramaTop }, { s, v -> s.copy(enableDramaTop = v) }),
             BoolSpec("底部区域", "", { it.enableDramaBottom }, { s, v -> s.copy(enableDramaBottom = v) }),
@@ -207,12 +213,26 @@ internal object AbCatalog {
         ),
     )
 
+    /**
+     * v3.8.8：火龙漫剧单开的设置页。本轮只建页面与作用域，不写任何隐藏规则
+     * （不新增 AbState 开关、不新增 VideoApps.Kind、不动四个拼音 Hook），
+     * 规则由后续版本适配。specs 为空时功能页显示「规则待适配」。
+     */
+    val kairos = SpecGroup(
+        title = "火龙漫剧",
+        footer = "应用包名 com.tencent.kairos（火龙免费漫剧）。作用域已加入推荐清单，"
+                + "请在 LSPosed 里勾选后强行停止该 App 再打开；隐藏规则待后续版本适配。",
+        specs = emptyList(),
+    )
+
     fun groups(page: String): List<SpecGroup> = when (page) {
         AbPage.GENERAL -> listOf(general)
         AbPage.DOUYIN -> listOf(douyin)
         AbPage.DRAMA -> listOf(drama)
         AbPage.KUAISHOU -> listOf(kuaishou)
         AbPage.BILIBILI -> listOf(bilibili)
+        AbPage.KAIROS -> listOf(kairos)
+        // 「全部设置」只聚合已有开关的分组，纯说明页不重复铺一遍。
         AbPage.ALL -> listOf(general, douyin, drama, kuaishou, bilibili)
         else -> emptyList()
     }

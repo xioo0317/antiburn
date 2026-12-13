@@ -46,7 +46,13 @@ final class LspScope {
             "/data/adb/modules/zygisk_lsposed/config/modules_config.db",
     };
 
-    /** v3.0.23：目标包名（含常见渠道包），用于从 LSPosed 日志里判断注入命中。 */
+    /**
+     * v3.0.23：目标包名（含常见渠道包），用于从 LSPosed 日志里判断注入命中。
+     *
+     * <p>v3.8.8：这里只放四类已适配 Hook 的视频 App。系统界面与两个漫剧 App 只是
+     * 推荐作用域条目、暂无隐藏规则，若加进来 {@link #notInjected} 会把「日志里
+     * 永远没有加载记录」误判成注入失败，属于规则未适配而非框架问题。</p>
+     */
     private static final String[] VIDEO_PKGS = {
             // v3.5.2：补全四家的渠道包。少一个包名，LSPosed 日志里明明有注入记录也认不出来，
             // 首页就会显示「未检测到注入」—— 这正是 id 104（vivo，B站 国际版 com.bilibili.app.in）
@@ -597,6 +603,10 @@ final class LspScope {
     }
 
     private static String zh(String pkg) {
+        // v3.8.8：推荐作用域里的非视频 App 也要有中文名（诊断列表 / 日志命中摘要）。
+        if ("com.android.systemui".equals(pkg)) return "系统界面";
+        if (pkg != null && pkg.startsWith("com.kylin.read")) return "红果免费漫剧";
+        if (pkg != null && pkg.startsWith("com.tencent.kairos")) return "火龙漫剧";
         switch (VideoApps.of(pkg)) {
             case DOUYIN: return "抖音";
             case DRAMA: return "红果";
@@ -925,13 +935,15 @@ final class LspScope {
      *
      * <p>只对模块自己声明的具体包名做存在性检查（getPackageInfo），
      * 不是 getInstalledPackages() 枚举全部应用，不需要 QUERY_ALL_PACKAGES。
-     * 带桌面入口的 App 在 Android 11+ 默认可见，且 Manifest 已声明 LAUNCHER queries 兜底，
-     * 因此这里能准确判断装没装。v3.8.0：系统界面已不在推荐作用域清单里。</p>
+     * v3.8.8：Manifest 的 queries 里按需声明具体包名（LSPosed 管理器、两个新增漫剧 App），
+     * 保证 getPackageInfo 的包可见性；系统界面没有桌面图标但必然存在，直接视为已安装。</p>
      */
     public static boolean isScopeTargetInstalled(Context ctx, String pkg) {
         if (ctx == null || pkg == null) return false;
         String p = pkg.trim();
         if (p.isEmpty()) return false;
+        // v3.8.8 恢复：OPPO / ColorOS 系统界面没有桌面图标，且设备上必然存在。
+        if ("com.android.systemui".equals(p)) return true;
         try {
             ctx.getPackageManager().getPackageInfo(p, 0);
             return true;
@@ -1030,8 +1042,13 @@ final class LspScope {
         return new String[]{granted ? "1" : "0", miss.toString(), status};
     }
 
-    /** 卡片副标题用的中文名：视频 App 走 VideoApps，渠道包不逐个铺开。 */
+    /** 卡片副标题用的中文名：系统界面与两个漫剧 App 单独点名，视频 App 走 VideoApps，渠道包不逐个铺开。 */
     private static String zhCard(String p) {
+        // v3.8.8：恢复系统界面，新增两个漫剧 App。三者都不在 VideoApps 的四类里，
+        // 但都是推荐作用域里的独立应用组，必须各自有中文名，卡片与 requestScope 才认得出。
+        if ("com.android.systemui".equals(p)) return "系统界面";
+        if (p != null && p.startsWith("com.kylin.read")) return "红果免费漫剧";
+        if (p != null && p.startsWith("com.tencent.kairos")) return "火龙漫剧";
         switch (VideoApps.of(p)) {
             case DOUYIN: return "抖音";
             case DRAMA: return "红果短剧";

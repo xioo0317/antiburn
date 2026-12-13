@@ -4,7 +4,9 @@
 
     <!-- v3.7.0：移除 QUERY_ALL_PACKAGES（"访问所有应用列表"权限）。
          作用域走 LSPosed 官方 libxposed/service：getScope() 读框架已授权作用域、
-         requestScope() 弹官方确认。v3.8.0：生效名单已删除，不再需要 LAUNCHER 包可见性兜底。 -->
+         requestScope() 弹官方确认。v3.8.0：生效名单已删除，不再需要 LAUNCHER 包可见性兜底。
+         v3.8.8：queries 里只按需声明具体包名（LSPosed 管理器 + 两个新增漫剧 App），
+         依然不申请「访问所有应用列表」权限、不枚举应用列表。 -->
 
     <!-- v3.2.10：公益板块拉取规范化 JSON；不上传任何本机信息。 -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -13,6 +15,10 @@
         <!-- LSPosed 管理器：读它的真实版本显示到作用域卡片（v3.7.2，替代框架 API 版本） -->
         <package android:name="org.lsposed.manager" />
         <package android:name="org.lsposed.manager.debug" />
+        <!-- v3.8.8：两个新增漫剧 App，声明具体包名可见性以便 getPackageInfo 判断「装没装」。
+             这不是 QUERY_ALL_PACKAGES、也不枚举应用列表；系统界面由 LspScope 直接视为已安装。 -->
+        <package android:name="com.kylin.read" />
+        <package android:name="com.tencent.kairos" />
     </queries>
 
     <application
@@ -68,8 +74,8 @@
             android:exported="true" />
 
         <!--
-          LSPosed 动态作用域的推荐清单（v3.8.0：只留四个短视频 App，
-          com.android.systemui 状态栏适配整条链路已移除）。
+          LSPosed 动态作用域的推荐清单（v3.8.8：恢复 com.android.systemui —— OPPO 系统界面，
+          并新增 com.kylin.read 红果免费漫剧、com.tencent.kairos 火龙免费漫剧）。
           用户最终勾不勾由 LSPosed 管理器决定；缺失项由 requestScope() 弹官方确认补勾。
         -->
         <meta-data

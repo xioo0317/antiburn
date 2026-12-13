@@ -1,8 +1,10 @@
+com.android.systemui
 com.ss.android.ugc.aweme
 com.ss.android.ugc.aweme.mobile
 com.ss.android.ugc.aweme.lite
 com.phoenix.read
 com.phoenix.read.oversea.gp
+com.kylin.read
 com.smile.gifmaker
 com.kuaishou.nebula
 tv.danmaku.bili
@@ -10,3 +12,4 @@ com.bilibili.app.in
 tv.danmaku.bilibilihd
 com.bilibili.app.blue
 com.bilibili.intl
+com.tencent.kairos

@@ -16,6 +16,14 @@ package com.android.antiburn;
  * 避免「作用域加了变体、分发没加」或「分发认了、Hook 却按抖音开关处理 B站」
  * 这类两处各写一份 if 必然出现的反向 bug。用前缀匹配覆盖渠道包 / 极速版 / HD /
  * 概念版 / 国际版，新增变体只改这里一处。</p>
+ *
+ * <p><b>v3.8.8 扩展点</b>：{@code com.android.systemui}（OPPO 系统界面）、
+ * {@code com.kylin.read}（红果免费漫剧）、{@code com.tencent.kairos}（火龙免费漫剧）
+ * 只加进了推荐作用域与设置页，<b>故意不进 {@link #of}</b> —— 它们还没有自己的
+ * 隐藏规则，若在这里认成已有 Kind，{@link XposedInit} 会把红果/快手等现成规则
+ * 套到结构完全不同的 App 上，属于误伤。后续适配新规则时按三步走：
+ * ① 在本枚举加新 Kind + {@link #of} 前缀分支；② {@link XposedInit} 加一条分派；
+ * ③ 新建「拼音 + Hook.java」并在 {@link AppRules#of} 注册。</p>
  */
 public final class VideoApps {
 
