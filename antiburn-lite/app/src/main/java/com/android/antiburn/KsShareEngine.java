@@ -16,6 +16,12 @@ import java.util.Map;
 /**
  * v3.8.19 快手「互动按钮」隐藏 —— 按 resource-id 精确命中的表驱动独立引擎。
  *
+ * <p><b>v3.8.21 修复「时好时坏」</b>：旧版用「touched 里的旧 View 仍 GONE」当幂等锁，
+ * 快手单 Activity + ViewPager 多页结构下滑到新页时，新出现一个 VISIBLE 的同 id 容器，
+ * 而旧页缓存里的那个仍挂载且 GONE，幂等锁误判「已处理」跳过重扫 → 新页漏隐藏。
+ * 改为<b>每次都扫当前整棵树</b>，只处理 VISIBLE 的目标；touched 仅用于还原，不再当锁。
+ * 主因是幂等锁，加载/配置刷新时序只是放大因素。</p>
+ *
  * <p><b>v3.8.20 改为隐藏整套右侧操作栏的根容器</b>：用户先前逐个提供 forward/collect/
  * comment/like_button 四个子按钮，现给出它们的共同父容器，一次隐藏右侧全部（含点赞 / 评论 /
  * 收藏 / 分享 / 私聊 / 作者头像）。只留根容器 id，四个子 id 全部撤掉——否则父容器 GONE 后
@@ -63,6 +69,8 @@ public final class KsShareEngine {
     private static View registeredDecor;
     private static android.view.ViewTreeObserver.OnGlobalLayoutListener glListener;
     private static long lastApply = 0;
+    /** 低频诊断节流：树上无可见目标时不每次都写盘，避免 600ms 一次刷爆日志。 */
+    private static long lastScanLog = 0;
 
     /** 上一次已处理的 decor；换页/换 decor 时先还原再重扫。 */
     private static View appliedDecor = null;
@@ -179,44 +187,62 @@ public final class KsShareEngine {
         if (appliedDecor != null && appliedDecor != decor) {
             restoreAll();
         }
-        // 幂等：所有已改 View 仍挂载且仍 GONE，且仍是当前 decor，就跳过重扫。
-        if (appliedDecor == decor && !touched.isEmpty() && verify()) {
-            return;
-        }
-        // 宿主重建了部分 View：清掉已 detach 的旧引用，避免 verify 永远失败反复全量重扫。
+        // 清掉宿主重建后已 detach 的旧引用（保留 touched 仅用于还原，不再当幂等锁）。
         pruneDetached();
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("=== APPLY from=").append(from).append(" on=").append(on ? 1 : 0)
-                .append(" decor=").append(decorW).append('x').append(decorH)
-                .append(" ids=").append(joinIds()).append(" ===\n");
-
+        // v3.8.21 关键修复：每次都扫当前整棵树，不再用「touched 里的旧 View 仍 GONE」跳过。
+        // 快手是单 Activity + ViewPager 多页结构，滑到新页会出现一个全新的、VISIBLE 的同 id
+        // 容器；旧页那个仍挂在主树缓存里保持 GONE。旧 verify() 只认旧 View、不认新 View，
+        // 会误判「已处理」而 return，导致新页漏隐藏——这就是「时好时坏」的根因。
         List<View> all = new ArrayList<>();
         collectAll((ViewGroup) decor, all, 0);
-        sb.append("views=").append(all.size()).append('\n');
 
-        // 候选 dump（只记 id 命中的，方便用户核对到底遮了谁）
+        // 候选：当前树上所有 id 命中的容器
         List<View> hits = new ArrayList<>();
         for (View v : all) {
             if (isTarget(v)) {
                 hits.add(v);
             }
         }
-        sb.append("hits=").append(hits.size()).append('\n');
+        // 只处理仍 VISIBLE 的；已 GONE 且已在 touched 的直接跳过，避免每帧重复 setVisibility。
+        int needGone = 0;
         for (View v : hits) {
-            sb.append("  HIT ").append(desc(v)).append(" geo=").append(geo(v)).append('\n');
+            if (v.getVisibility() != View.GONE) {
+                needGone++;
+            }
         }
+        // 无可处理项：低频记一条扫描摘要（区分「没扫到 id」和「已全部隐藏」），不刷盘。
+        if (needGone == 0) {
+            long now = System.currentTimeMillis();
+            if (now - lastScanLog > 5000L) {
+                lastScanLog = now;
+                log("SCAN from=" + from + " views=" + all.size() + " hits=" + hits.size()
+                        + " needGone=0 touched=" + touched.size()
+                        + (hits.isEmpty() ? " NO_TARGET_ON_PAGE" : " ALL_GONE"));
+            }
+            appliedDecor = decor;
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== APPLY from=").append(from).append(" on=").append(on ? 1 : 0)
+                .append(" decor=").append(decorW).append('x').append(decorH)
+                .append(" ids=").append(joinIds()).append(" ===\n")
+                .append("views=").append(all.size()).append(" hits=").append(hits.size())
+                .append(" needGone=").append(needGone).append('\n');
 
         int gone = 0;
         for (View v : hits) {
+            if (v.getVisibility() == View.GONE) {
+                continue;   // 已隐藏（可能本轮刚 GONE，或旧页缓存里保持 GONE 的那个）
+            }
             try {
                 if (!touched.containsKey(v)) {
                     touched.put(v, v.getVisibility());
                 }
-                if (v.getVisibility() != View.GONE) {
-                    v.setVisibility(View.GONE);
-                    gone++;
-                }
+                v.setVisibility(View.GONE);
+                gone++;
+                sb.append("  GONE ").append(desc(v)).append(" geo=").append(geo(v)).append('\n');
             } catch (Throwable t) {
                 sb.append("  GONE FAIL ").append(t).append('\n');
             }
@@ -244,21 +270,6 @@ public final class KsShareEngine {
         } catch (Throwable ignored) {
         }
         return false;
-    }
-
-    /** 已改 View 是否仍成立（仍挂载 + 仍 GONE）。 */
-    private static boolean verify() {
-        try {
-            for (Map.Entry<View, Integer> e : touched.entrySet()) {
-                View v = e.getKey();
-                if (v.getParent() == null || v.getVisibility() != View.GONE) {
-                    return false;
-                }
-            }
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     /** 全部还原到原始 visibility。 */
