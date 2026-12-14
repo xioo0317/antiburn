@@ -105,7 +105,7 @@ public final class ConfigProvider extends ContentProvider {
                     "enable_kuaishou", "enable_ks_right", "enable_ks_top",
                     "enable_ks_bottom", "enable_ks_corner", "enable_ks_intro",
                     "enable_ks_like", "enable_bottom_caption",
-                    "enable_ks_quick_settings"));
+                    "enable_ks_quick_settings", "enable_ks_hide_nav_mine"));
     /** 注入痕迹存储：key = douyin / drama / kuaishou / bilibili，value = 最近一次见到注入的时间戳 */
     public static final String INJECT_PREFS = "antiburn_inject";
 

@@ -233,6 +233,8 @@ public final class ConfStore {
         sb.append("enable_ks_like=0\n");
         // v3.8.1：快手快捷设置（音量加/减同时按下唤出）
         sb.append("enable_ks_quick_settings=0\n");
+        // v3.8.10：快手隐藏底部「我」tab 试验（GONE 右下角导航项）
+        sb.append("enable_ks_hide_nav_mine=0\n");
         sb.append("hide_duration=30\n");
         sb.append("show_duration=10\n");
         // v2.8：名单分黑白两种解释，模式与两份名单都是独立键。

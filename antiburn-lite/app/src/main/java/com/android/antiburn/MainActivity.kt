@@ -286,6 +286,8 @@ data class AbState(
     val enableKsLike: Boolean = false,
     /** v3.8.1：快手「快捷设置」开关，音量加/减同时按下唤出面板。 */
     val enableKsQuickSettings: Boolean = false,
+    /** v3.8.10：快手「隐藏底部我 tab」试验开关（GONE 右下角「我」导航项），默认关。 */
+    val enableKsHideNavMine: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -359,6 +361,8 @@ private val AbStateSaver = listSaver(
             s.enableKsIntro, s.enableKsLike,
             // v3.8.1：索引 60，纯追加不动旧索引
             s.enableKsQuickSettings,
+            // v3.8.10：索引 61，纯追加不动旧索引
+            s.enableKsHideNavMine,
         )
     },
     restore = { l: List<Any> ->
@@ -453,6 +457,8 @@ private val AbStateSaver = listSaver(
                 enableKsLike = Bool(59),
                 // v3.8.1：索引 60
                 enableKsQuickSettings = Bool(60),
+                // v3.8.10：索引 61，旧 Bundle 缺项兜底 false
+                enableKsHideNavMine = Bool(61),
             )
         }
     },
@@ -567,6 +573,8 @@ object AbConf {
             enableKsIntro = b(map["enable_ks_intro"]),
             enableKsLike = b(map["enable_ks_like"]),
             enableKsQuickSettings = b(map["enable_ks_quick_settings"]),
+            // v3.8.10：缺键默认 false，老配置升级后行为不变
+            enableKsHideNavMine = b(map["enable_ks_hide_nav_mine"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -667,6 +675,7 @@ object AbConf {
         lines["enable_ks_intro"] = if (s.enableKsIntro) "1" else "0"
         lines["enable_ks_like"] = if (s.enableKsLike) "1" else "0"
         lines["enable_ks_quick_settings"] = if (s.enableKsQuickSettings) "1" else "0"
+        lines["enable_ks_hide_nav_mine"] = if (s.enableKsHideNavMine) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -765,6 +774,8 @@ object AbConf {
         putB("enable_ks_like", old.enableKsLike, new.enableKsLike)
         // v3.8.1
         putB("enable_ks_quick_settings", old.enableKsQuickSettings, new.enableKsQuickSettings)
+        // v3.8.10
+        putB("enable_ks_hide_nav_mine", old.enableKsHideNavMine, new.enableKsHideNavMine)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {

@@ -196,6 +196,8 @@ internal object AbCatalog {
             BoolSpec("视频介绍", "作品描述行；按 element_caption_label 精确匹配", { it.enableKsIntro }, { s, v -> s.copy(enableKsIntro = v) }),
             BoolSpec("点赞", "隐藏测试；按 like_icon 精确匹配，看不见但点得到", { it.enableKsLike }, { s, v -> s.copy(enableKsLike = v) }),
             BoolSpec("快捷设置", "音量加 / 减同时按下可唤出设置（快手内生效）", { it.enableKsQuickSettings }, { s, v -> s.copy(enableKsQuickSettings = v) }),
+            // v3.8.10：隐藏底部「我」tab 试验——按抓树几何命中右下角导航项，GONE 隐藏，可随时关掉还原。
+            BoolSpec("全屏去黑条（测试）", "整条底部导航 GONE + 视频铺满到屏幕底，试验引擎，可关掉还原", { it.enableKsHideNavMine }, { s, v -> s.copy(enableKsHideNavMine = v) }),
             BoolSpec("底部字幕", "", { it.enableBottomCaption }, { s, v -> s.copy(enableBottomCaption = v) }),
             BoolSpec("右侧操作栏", "", { it.enableRightActions }, { s, v -> s.copy(enableRightActions = v) }),
             BoolSpec("红点", "", { it.enableRedDot }, { s, v -> s.copy(enableRedDot = v) }),

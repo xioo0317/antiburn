@@ -129,6 +129,9 @@ public final class KuaishouHook {
         // v3.8.2：面板改由 App 进程的 QuickPanelActivity 承载，这里只挂按键触发。
         // 开关在功能页「快手 › 快捷设置」，关闭时 QuickSettings 不抢任何按键。
         QuickSettings.init(lpparam);
+        // v3.8.10：「隐藏底部我 tab」独立试验引擎 —— GONE 右下角「我」导航项，默认关。
+        // 与主引擎解耦，关掉即全部还原；真机验证可行后再决定是否并入 VideoHideEngine。
+        KsBottomTabEngine.init(lpparam);
     }
 
     /**
