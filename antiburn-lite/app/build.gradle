@@ -6,17 +6,19 @@ plugins {
 
 android {
     namespace 'com.android.antiburn'
-    // COUI-Kit 17.0.0 的 aarMetadata 要求 minCompileSdk = 37.1（AGP >= 9.1.0）。
+    // COUI-Kit 17.0.0 要求 minCompileSdk = 37.1；Miuix 0.9.5-rc06 的
+    // miuix-{ui,preference,glass,blur,nav,core,...}-android 要求 37.2
+    // （KernelSU manager 同样用 compileSdk 37 + minorApiLevel 2），取两者较高值。
     // AGP 9.4.1 的 Groovy DSL 用 compileSdkMinor 补齐次版本号。
     compileSdk 37
-    compileSdkMinor = 1
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
-        versionCode 231
-        versionName "3.8.22"
+        versionCode 232
+        versionName "3.9.0"
     }
 
     compileOptions {
@@ -36,6 +38,21 @@ android {
             includeAndroidResources = true
             returnDefaultValues = true
         }
+    }
+
+    /**
+     * CI 正式版签名固定：GitHub Actions 里必须提供 keystore.properties（由 CI 从 Secrets 还原），
+     * 不允许 release 静默退回 shared(debug) 签名 —— 否则每次 CI 生成的签名都会变，
+     * 用户覆盖安装失败、正式版签名也无从核对。本地开源编译者没有该环境变量，仍走 shared 兜底。
+     */
+    // ANTIBURN_FORMAL_SIGNING 由 CI 的「固定正式版应用签名」步骤在成功还原正式 key 后写入
+    // GITHUB_ENV；PR 编译校验不设该变量，仍可用 shared 兜底，不会被 Secrets 权限卡住。
+    def isCiFormalBuild = System.getenv('GITHUB_ACTIONS') == 'true' &&
+            System.getenv('ANTIBURN_FORMAL_SIGNING') == 'true'
+    def hasFormalKey = rootProject.file('keystore.properties').exists()
+    if (isCiFormalBuild && !hasFormalKey) {
+        throw new GradleException(
+                'CI 正式版构建缺少 keystore.properties（正式签名），拒绝退回 debug 签名')
     }
 
     signingConfigs {
@@ -80,11 +97,9 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
                     'proguard-rules.pro'
-            // 有 keystore.properties 用正式 key；没有就退回 shared（debug），
-            // 保证 clone 下来直接 gradle assembleRelease 也能出包
-            signingConfig rootProject.file('keystore.properties').exists()
-                    ? signingConfigs.release
-                    : signingConfigs.shared
+            // CI 已在上文强制校验 keystore.properties：正式包恒定同一把正式 key；
+            // 本地无 key 的开源编译者仍退回 shared(debug)，clone 下来也能出包。
+            signingConfig hasFormalKey ? signingConfigs.release : signingConfigs.shared
         }
     }
 }
@@ -109,6 +124,20 @@ dependencies {
     implementation 'io.github.itoseo:coui:17.0.0'
     implementation 'io.github.itoseo:coui-material3:17.0.0'
     implementation 'io.github.itoseo:coui-icons:17.0.0'
+
+    // Miuix（MIUI / HyperOS 风格 Compose 组件库）—— 从上游正式工件引入，不从 KernelSU 源码提取：
+    // 上游仓库 https://github.com/compose-miuix-ui/miuix ，Maven Central 发布
+    // top.yukonga.miuix.kmp:miuix-*-android 。版本与 KernelSU gradle/libs.versions.toml 对齐。
+    // miuix-ui 提供 Card/Scaffold/TopAppBar/Text/Switch/Slider/OverlayDialog 等核心组件，
+    // miuix-preference 提供 SwitchPreference/ArrowPreference/OverlayDropdownPreference，
+    // 其余为导航、图标、模糊、玻璃扩展（与 KSU 依赖清单一致，便于后续照搬更多页面）。
+    def miuixVersion = '0.9.5-rc06'
+    implementation "top.yukonga.miuix.kmp:miuix-ui-android:$miuixVersion"
+    implementation "top.yukonga.miuix.kmp:miuix-preference-android:$miuixVersion"
+    implementation "top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion"
+    implementation "top.yukonga.miuix.kmp:miuix-nav-android:$miuixVersion"
+    implementation "top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion"
+    implementation "top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion"
 
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
 

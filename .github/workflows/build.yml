@@ -30,8 +30,9 @@ jobs:
       - name: 安装编译所需 SDK 包
         # 不用 android-actions/setup-android@v3：它会尝试安装已下架的 "tools" 包并直接失败。
         # runner 自带 cmdline-tools，直接调用其 sdkmanager。
-        # COUI-Kit 17.0.0 的 aarMetadata 要求 minCompileSdk = 37.1，
-        # 工程用 compileSdk 37 + compileSdkMinor = 1，AGP 9.4.1 / build-tools 37.0.0。
+        # COUI-Kit 17.0.0 要求 minCompileSdk = 37.1，Miuix 0.9.5-rc06 要求 37.2，
+        # 工程用 compileSdk 37 + compileSdkMinor = 2（与 KernelSU manager 一致），
+        # AGP 9.4.1 / build-tools 37.0.0。
         run: |
           SDKMANAGER="$(command -v sdkmanager || true)"
           if [ -z "$SDKMANAGER" ]; then
@@ -40,17 +41,56 @@ jobs:
           echo "sdkmanager = $SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
-            "platform-tools" "build-tools;37.0.0" "platforms;android-37.1" > /dev/null
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list | grep -E "android-37\.1|build-tools;37\.0\.0" || true
+            "platform-tools" "build-tools;37.0.0" "platforms;android-37.2" > /dev/null
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --list | grep -E "android-37\.2|build-tools;37\.0\.0" || true
 
       - name: 生成共享调试签名
-        # build.gradle 的 shared / release 兜底签名指向工程根 debug.keystore（不入库）。
+        # 仅供 Debug 变体与「本地 / PR 无正式 key」时的 release 兜底使用。
         run: |
           keytool -genkeypair -v \
             -keystore antiburn-lite/debug.keystore \
             -storepass android -keypass android -alias androiddebugkey \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: 固定正式版应用签名（从 Secrets 还原正式 key）
+        # 正式版签名不再每次构建随机生成：把同一把 release.jks 通过 GitHub Secrets 注入，
+        # 写 keystore.properties 后由 signingConfigs.release 消费；缺失 Secret 直接失败，
+        # 避免「看起来是正式包，其实签的是随机 debug key」。PR 仅做编译校验，跳过本步。
+        if: github.event_name != 'pull_request'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::正式版签名缺少 Secret: $name"
+              exit 1
+            fi
+          done
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > antiburn-lite/release.jks
+          # 用 printf %s 写属性：口令里含 $ / 反引号等特殊字符时也不会被 shell 二次展开。
+          {
+            printf 'storeFile=release.jks\n'
+            printf 'storePassword=%s\n' "$RELEASE_STORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$RELEASE_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$RELEASE_KEY_PASSWORD"
+          } > antiburn-lite/keystore.properties
+          chmod 600 antiburn-lite/release.jks antiburn-lite/keystore.properties
+          echo "ANTIBURN_FORMAL_SIGNING=true" >> "$GITHUB_ENV"
+          echo "正式版签名证书指纹（应长期保持不变）:"
+          keytool -list -v -keystore antiburn-lite/release.jks \
+            -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" \
+            | grep -E "SHA256|所有者|Owner" || true
+
+      - name: 校验正式版签名配置
+        if: github.event_name != 'pull_request'
+        run: |
+          test -s antiburn-lite/release.jks
+          test -s antiburn-lite/keystore.properties
+          grep -q '^storeFile=release.jks$' antiburn-lite/keystore.properties
 
       - name: 赋予 gradlew 执行权限
         run: chmod +x antiburn-lite/gradlew

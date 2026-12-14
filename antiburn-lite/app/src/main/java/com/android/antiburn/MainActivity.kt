@@ -117,6 +117,8 @@ import com.android.antiburn.ui.AbScopeMenuAction
 import com.android.antiburn.ui.AbUiActions
 import com.android.antiburn.ui.AbUiState
 import com.android.antiburn.ui.AntiburnUi
+import com.android.antiburn.ui.UiMode
+import com.android.antiburn.ui.UiModeStore
 
 /**
  * 设置页注入状态轮询间隔（v3.0.10 P2）：新鲜度以 24h 为粒度，15s 刷新对判定无实质影响。
@@ -991,6 +993,10 @@ private fun BurnInProtectApp() {
 
     val context = LocalContext.current
 
+    // 双 UI 架构：界面风格是纯应用设置（SharedPreferences），与 Hook 侧 antiburn.conf 无关。
+    // 功能层只持有枚举，UI 通过 LocalUiMode 读取并分发；切一次立即重组整棵树。
+    var uiMode by remember { mutableStateOf(UiModeStore.get(context)) }
+
     /** 打开外部链接（项目地址 / 开源项目致敬名单），失败时给出明确提示而不是静默无反应。 */
     val openUrl: (String) -> Unit = { url ->
         try {
@@ -1518,7 +1524,8 @@ private fun BurnInProtectApp() {
 
     // ===================== UI / 功能分离边界 =====================
     // 本文件到此为止只有业务状态与动作，不含任何界面渲染。
-    // 界面全部在 ui/ 包用 COUI-Kit 实现；以后大改 UI 只改 ui/ 包即可，
+    // 界面全部在 ui/ 包：AntiburnUi 按 UiMode 枚举分发到 coui/（COUI-Kit）
+    // 或 miuix/（Miuix 上游组件库）；以后大改 UI 只改 ui/ 包即可，
     // 无需触碰这里的配置读写、保存、root、上传、自检等逻辑。
     AntiburnUi(
         state = AbUiState(
@@ -1536,6 +1543,7 @@ private fun BurnInProtectApp() {
             showRootGuide = showRootGuide,
             lspVersion = lspVersion,
             rootManager = rootManager,
+            uiMode = uiMode,
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,
@@ -1571,6 +1579,10 @@ private fun BurnInProtectApp() {
             onExitRootGuide = { exitFromRootGuide() },
             onCaptureTree = { pinyin -> captureTree(pinyin) },
             onStopCaptureTree = { stopCaptureTree() },
+            onUiModeChange = { mode: UiMode ->
+                UiModeStore.set(context, mode)
+                uiMode = mode
+            },
         ),
     )
 }

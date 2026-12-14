@@ -42,6 +42,8 @@ data class AbUiState(
     val lspVersion: String = "",
     /** 真实 root 管理器全称（KernelSU / APatch / Magisk / Root） */
     val rootManager: String = "",
+    // ---- 双 UI 架构：当前界面风格（Coui / Miuix），由功能层持久化 ----
+    val uiMode: UiMode = UiMode.Coui,
 )
 
 /**
@@ -87,6 +89,8 @@ data class AbUiActions(
     val onCaptureTree: (String) -> Unit,
     /** 停止抓取：清空 tree_dump_target */
     val onStopCaptureTree: () -> Unit,
+    // ---- 双 UI 架构：切换界面风格（UI 只传枚举，落盘由功能层负责）----
+    val onUiModeChange: (UiMode) -> Unit,
 )
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */
@@ -105,6 +109,8 @@ internal object AbPage {
     const val HONGGUO_MIANJU = "hongguo_mianju"
     /** v3.8.18：开发者调试页——选应用抓取节点树。 */
     const val DEBUG = "debug"
+    /** 双 UI 架构：主题设置（界面风格切换），照搬 KernelSU 设置页的界面风格项。 */
+    const val THEME = "theme"
     const val INJECT = "inject"
     const val ALL = "all"
     const val LINKS = "links"
@@ -124,6 +130,7 @@ internal fun pageTitle(page: String): String = when (page) {
     AbPage.KAIROS -> "火龙漫剧"
     AbPage.HONGGUO_MIANJU -> "红果免费漫剧"
     AbPage.DEBUG -> "节点树抓取（调试）"
+    AbPage.THEME -> "主题设置"
     AbPage.INJECT -> "注入状态"
     AbPage.ALL -> "全部设置"
     AbPage.LINKS -> "相关链接"

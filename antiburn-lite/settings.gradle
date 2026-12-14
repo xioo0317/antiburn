@@ -15,7 +15,9 @@ dependencyResolutionManagement {
         maven { url 'https://maven.aliyun.com/repository/public' }
         google()
         mavenCentral()
-        maven { url 'https://jitpack.io' }  // Miuix 组件库
+        // Miuix（MIUI 组件库上游 compose-miuix-ui/miuix）发布在 Maven Central，
+        // 由上面的 mavenCentral() 解析；jitpack 仅保留给其他历史依赖。
+        maven { url 'https://jitpack.io' }
         maven { url 'https://api.xposed.info/' }  // LSPosed/Xposed API (compileOnly)
     }
 }
