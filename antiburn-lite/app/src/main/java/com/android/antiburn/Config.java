@@ -89,9 +89,10 @@ public final class Config {
     /** v3.8.18：快手「红包」挂件隐藏——按几何特征（正方形、贴左右缘、可点击、无 id）整棵子树 GONE。默认关，纯加性。 */
     public static volatile boolean enableKsHideRedPacket = false;
     /**
-     * v3.8.19：快手「互动按钮」隐藏——单一开关控制一组按 resource-id 精确命中的父容器
-     * （当前：forward_button 分享 / collect_button 收藏），整棵子树 GONE。默认关，纯加性。
-     * 要新增按钮只在 {@link KsShareEngine} 的 ID 表加一行，不动配置链路。
+     * v3.8.19：快手「右侧互动栏」隐藏——单一开关控制一组按 resource-id 精确命中的父容器，
+     * 整棵子树 GONE。v3.8.20 当前目标为右侧操作栏根容器 group_right_action_bar_root_layout
+     * （点赞/评论/收藏/分享/私聊/头像整条）。默认关，纯加性。
+     * 要新增整块只在 {@link KsShareEngine} 的 ID 表加一行，不动配置链路。
      */
     public static volatile boolean enableKsHideShare = false;
     /**

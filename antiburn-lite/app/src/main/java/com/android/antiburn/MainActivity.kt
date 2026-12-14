@@ -290,7 +290,7 @@ data class AbState(
     val enableKsHideNavMine: Boolean = false,
     /** v3.8.18：快手「红包」挂件隐藏（几何命中贴边正方形，整棵子树 GONE），默认关。 */
     val enableKsHideRedPacket: Boolean = false,
-    /** v3.8.19：快手「分享按钮」隐藏（按 forward_button id 命中，整棵子树 GONE），默认关。 */
+    /** v3.8.19/20：快手「右侧互动栏」隐藏（按右侧操作栏根容器 id 命中，整条 GONE），默认关。 */
     val enableKsHideShare: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,

@@ -237,7 +237,7 @@ public final class ConfStore {
         sb.append("enable_ks_hide_nav_mine=0\n");
         // v3.8.18：快手红包挂件隐藏 + 抓树目标（调试页选应用后写入拼名）
         sb.append("enable_ks_hide_red_packet=0\n");
-        // v3.8.19：快手分享按钮隐藏（按 forward_button id 命中）
+        // v3.8.19/20：快手右侧互动栏隐藏（按右侧操作栏根容器 id 命中）
         sb.append("enable_ks_hide_share=0\n");
         sb.append("tree_dump_target=\n");
         sb.append("hide_duration=30\n");

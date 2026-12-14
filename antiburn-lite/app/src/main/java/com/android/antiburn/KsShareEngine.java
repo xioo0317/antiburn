@@ -16,17 +16,17 @@ import java.util.Map;
 /**
  * v3.8.19 快手「互动按钮」隐藏 —— 按 resource-id 精确命中的表驱动独立引擎。
  *
+ * <p><b>v3.8.20 改为隐藏整套右侧操作栏的根容器</b>：用户先前逐个提供 forward/collect/
+ * comment/like_button 四个子按钮，现给出它们的共同父容器，一次隐藏右侧全部（含点赞 / 评论 /
+ * 收藏 / 分享 / 私聊 / 作者头像）。只留根容器 id，四个子 id 全部撤掉——否则父容器 GONE 后
+ * 子节点遍历不到，留着也是死配置。</p>
+ *
  * <p><b>用户抓树实证</b>（com.smile.gifmaker，uiautomator 导出）：</p>
  * <pre>
- *  分享父节点：class=android.view.ViewGroup  id=com.smile.gifmaker:id/forward_button
- *              content-desc=分享190  305x202px(约102x67dp)  child-count=3  clickable=false
- *  收藏父节点：class=android.view.ViewGroup  id=com.smile.gifmaker:id/collect_button
- *              content-desc=未收藏，收藏100  295x202px(约98x67dp)  child-count=3  clickable=false
- *  评论父节点：class=android.view.ViewGroup  id=com.smile.gifmaker:id/comment_button
- *              content-desc=评论262  300x201px(约100x67dp)  child-count=4  clickable=false
- *  点赞父节点：class=android.view.ViewGroup  id=com.smile.gifmaker:id/like_button
- *              content-desc=未点赞，点赞667  299x202px(约100x67dp)  child-count=3  clickable=false
- *              （取代旧「点赞」开关用的 like_icon 子节点口径——那个只隐藏图标，本次连父容器整棵隐藏）
+ *  右侧操作栏根容器：class=android.widget.LinearLayout
+ *              id=com.smile.gifmaker:id/group_right_action_bar_root_layout
+ *              302x1184px(约101x395dp)  position=[778,1012]  child-count=7  clickable=false
+ *              → 七个子节点即点赞/评论/收藏/分享/私聊/头像等互动入口，整条 GONE 全消失
  * </pre>
  *
  * <p><b>识别口径</b>：只认 resource-id 精确匹配（{@link VideoHideEngine#resName(View)} 返回的
@@ -34,8 +34,8 @@ import java.util.Map;
  * <b>整棵子树 GONE</b>（用户要求「父结点隐藏包括父结点下的子结点」）。子 View 无需单独处理：
  * 父容器 GONE 后整棵子树都不可见。</p>
  *
- * <p><b>扩展</b>：新增按钮只在 {@link #TARGET_IDS} 加一行 id，配置链路 / 设置页开关都不动
- * （同一个 {@link Config#enableKsHideShare} 开关统一控制这一组）。</p>
+ * <p><b>扩展</b>：需要隐藏其它整块时只在 {@link #TARGET_IDS} 加一行 id，配置链路 / 设置页
+ * 开关都不动（同一个 {@link Config#enableKsHideShare} 开关统一控制这一组）。</p>
  *
  * <p><b>安全边界</b>：只在开关打开时动手；所有 View 操作 try/catch；开关关掉 / 切页 / 宿主
  * 重建时把可见性全部还原。用 {@link IdentityHashMap} 记原始 visibility，幂等基于「已改 View
@@ -53,11 +53,10 @@ public final class KsShareEngine {
 
     /** 要隐藏的父容器 resource-id entry name（getResourceEntryName 口径，不含包名）。 */
     private static final String[] TARGET_IDS = {
-            "forward_button",   // 分享父节点 content-desc=分享190
-            "collect_button",   // 收藏父节点 content-desc=未收藏，收藏100
-            "comment_button",   // 评论父节点 content-desc=评论262
-            "like_button",      // 点赞父节点 content-desc=未点赞，点赞667（取代旧的 like_icon 子节点口径）
-            // 后续用户再给其它互动父节点时，在此追加 id 即可。
+            // v3.8.20：右侧操作栏根容器（LinearLayout, child-count=7）——点赞/评论/收藏/分享/
+            // 私聊/头像整条一起 GONE。取代之前逐个列的 forward/collect/comment/like_button。
+            "group_right_action_bar_root_layout",
+            // 后续用户再给其它整块时，在此追加 id 即可。
     };
 
     private static View currentDecor;

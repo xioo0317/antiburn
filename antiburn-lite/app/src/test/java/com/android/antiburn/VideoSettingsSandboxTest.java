@@ -226,11 +226,11 @@ public class VideoSettingsSandboxTest {
 
     @Test
     public void v3819ShareKeyIsAdditiveAndOffByDefault() {
-        // v3.8.19：快手互动按钮隐藏开关默认关，纯加性不碰任何旧键。
+        // v3.8.19/v3.8.20：快手右侧互动栏隐藏开关默认关，纯加性不碰任何旧键。
         String d = ConfStore.defaultContent();
         assertTrue(d.contains("enable_ks_hide_share=0"));
         assertFalse(Config.enableKsHideShare);
-        // 三个互动父节点 id 精确命中：分享 / 收藏 / 评论。
+        // v3.8.20：目标改为右侧操作栏根容器 group_right_action_bar_root_layout，整条 GONE。
         assertTrue(d.contains("tree_dump_target="));   // 证明新增键未挤掉相邻键
     }
 
