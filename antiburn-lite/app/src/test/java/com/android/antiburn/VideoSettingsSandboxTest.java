@@ -234,6 +234,15 @@ public class VideoSettingsSandboxTest {
         assertTrue(d.contains("tree_dump_target="));   // 证明新增键未挤掉相邻键
     }
 
+    @Test
+    public void v3822TopBarKeyIsAdditiveAndOffByDefault() {
+        // v3.8.22：快手精选顶栏隐藏开关默认关，纯加性不碰任何旧键。
+        String d = ConfStore.defaultContent();
+        assertTrue(d.contains("enable_ks_hide_top_bar=0"));
+        assertFalse(Config.enableKsHideTopBar);
+        assertTrue(d.contains("tree_dump_target="));   // 证明新增键未挤掉相邻键
+    }
+
     private static Set<String> set(String... items) {
         return new HashSet<>(Arrays.asList(items));
     }

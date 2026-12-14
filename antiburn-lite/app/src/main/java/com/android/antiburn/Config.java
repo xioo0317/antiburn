@@ -95,6 +95,8 @@ public final class Config {
      * 要新增整块只在 {@link KsShareEngine} 的 ID 表加一行，不动配置链路。
      */
     public static volatile boolean enableKsHideShare = false;
+    /** v3.8.22：快手「精选顶栏」隐藏——按 resource-id featured_milano_front_view 命中，整棵子树 GONE。默认关，纯加性。 */
+    public static volatile boolean enableKsHideTopBar = false;
     /**
      * v3.8.18：抓树调试——目标应用拼名（douyin/kuaishou/...）。App 调试页点选后写入，
      * hook 进程读到与自身 logName 一致才触发一次节点树抓取；空串表示不抓。
@@ -721,6 +723,7 @@ public final class Config {
                 + " v3810=" + bits(enableKsHideNavMine)
                 + " v3818=" + bits(enableKsHideRedPacket)
                 + " v3819=" + bits(enableKsHideShare)
+                + " v3822=" + bits(enableKsHideTopBar)
                 + " tree=" + (treeDumpTarget == null ? "-" : treeDumpTarget)
                 + " ver=" + BuildConfig.VERSION_NAME + staleTag());
     }
@@ -875,6 +878,8 @@ public final class Config {
         boolean kshrp = enableKsHideRedPacket;
         // v3.8.19：快手分享按钮隐藏开关，缺键沿用旧值（默认 false）
         boolean kshs = enableKsHideShare;
+        // v3.8.22：快手精选顶栏隐藏开关，缺键沿用旧值（默认 false）
+        boolean ksht = enableKsHideTopBar;
         String tdTarget = treeDumpTarget;
         boolean live = enableLive, poem = enablePoem, ball = enableBall;
         boolean ic = enableIcon, lg = enableLog;
@@ -973,6 +978,7 @@ public final class Config {
                 case "enable_ks_hide_nav_mine":  kshm = "1".equals(v); break;
                 case "enable_ks_hide_red_packet": kshrp = "1".equals(v); break;
                 case "enable_ks_hide_share":    kshs = "1".equals(v); break;
+                case "enable_ks_hide_top_bar":  ksht = "1".equals(v); break;
                 case "tree_dump_target": tdTarget = ConfStore.decodeValue(v); break;
                 // v2.7.1 旧键迁移：新独立键存在时一律优先，与键在文件中的先后顺序无关。
                 // 旧键先于新键出现时由后面的新键覆盖；旧键后出现时在这里跳过。
@@ -1112,6 +1118,8 @@ public final class Config {
         enableKsHideRedPacket = kshrp;
         // v3.8.19
         enableKsHideShare = kshs;
+        // v3.8.22
+        enableKsHideTopBar = ksht;
         treeDumpTarget = tdTarget == null ? "" : tdTarget;
         enableLive = live;
         enablePoem = poem;

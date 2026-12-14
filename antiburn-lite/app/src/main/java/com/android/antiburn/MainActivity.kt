@@ -292,6 +292,8 @@ data class AbState(
     val enableKsHideRedPacket: Boolean = false,
     /** v3.8.19/20：快手「右侧互动栏」隐藏（按右侧操作栏根容器 id 命中，整条 GONE），默认关。 */
     val enableKsHideShare: Boolean = false,
+    /** v3.8.22：快手「精选顶栏」隐藏（按 featured_milano_front_view id 命中，整棵 GONE），默认关。 */
+    val enableKsHideTopBar: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -371,6 +373,8 @@ private val AbStateSaver = listSaver(
             s.enableKsHideRedPacket,
             // v3.8.19：索引 63，纯追加不动旧索引
             s.enableKsHideShare,
+            // v3.8.22：索引 64，纯追加不动旧索引
+            s.enableKsHideTopBar,
         )
     },
     restore = { l: List<Any> ->
@@ -471,6 +475,8 @@ private val AbStateSaver = listSaver(
                 enableKsHideRedPacket = Bool(62),
                 // v3.8.19：索引 63，旧 Bundle 缺项兜底 false
                 enableKsHideShare = Bool(63),
+                // v3.8.22：索引 64，旧 Bundle 缺项兜底 false
+                enableKsHideTopBar = Bool(64),
             )
         }
     },
@@ -591,6 +597,8 @@ object AbConf {
             enableKsHideRedPacket = b(map["enable_ks_hide_red_packet"]),
             // v3.8.19：分享按钮隐藏，缺键默认 false
             enableKsHideShare = b(map["enable_ks_hide_share"]),
+            // v3.8.22：精选顶栏隐藏，缺键默认 false
+            enableKsHideTopBar = b(map["enable_ks_hide_top_bar"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -696,6 +704,8 @@ object AbConf {
         lines["enable_ks_hide_red_packet"] = if (s.enableKsHideRedPacket) "1" else "0"
         // v3.8.19：快手互动按钮隐藏
         lines["enable_ks_hide_share"] = if (s.enableKsHideShare) "1" else "0"
+        // v3.8.22：快手精选顶栏隐藏
+        lines["enable_ks_hide_top_bar"] = if (s.enableKsHideTopBar) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -800,6 +810,8 @@ object AbConf {
         putB("enable_ks_hide_red_packet", old.enableKsHideRedPacket, new.enableKsHideRedPacket)
         // v3.8.19
         putB("enable_ks_hide_share", old.enableKsHideShare, new.enableKsHideShare)
+        // v3.8.22
+        putB("enable_ks_hide_top_bar", old.enableKsHideTopBar, new.enableKsHideTopBar)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {

@@ -239,6 +239,8 @@ public final class ConfStore {
         sb.append("enable_ks_hide_red_packet=0\n");
         // v3.8.19/20：快手右侧互动栏隐藏（按右侧操作栏根容器 id 命中）
         sb.append("enable_ks_hide_share=0\n");
+        // v3.8.22：快手精选顶栏隐藏（按 featured_milano_front_view id 命中）
+        sb.append("enable_ks_hide_top_bar=0\n");
         sb.append("tree_dump_target=\n");
         sb.append("hide_duration=30\n");
         sb.append("show_duration=10\n");

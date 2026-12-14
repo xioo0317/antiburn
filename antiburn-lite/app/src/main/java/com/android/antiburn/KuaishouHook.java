@@ -137,6 +137,8 @@ public final class KuaishouHook {
         // v3.8.19：「互动按钮」表驱动引擎 —— 按 id 精确命中分享/收藏/评论父容器，整棵子树 GONE，默认关。
         // 同一个开关控制，后续新增按钮只在引擎 TARGET_IDS 加一行。
         KsShareEngine.init(lpparam);
+        // v3.8.22：「精选顶栏」引擎 —— 按 featured_milano_front_view id 命中，整棵子树 GONE，默认关。
+        KsTopBarEngine.init(lpparam);
     }
 
     /**

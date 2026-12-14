@@ -209,6 +209,7 @@ internal object AbCatalog {
             BoolSpec("全屏去黑条（测试）", "整条底部导航 GONE + 视频铺满到屏幕底，试验引擎，可关掉还原", { it.enableKsHideNavMine }, { s, v -> s.copy(enableKsHideNavMine = v) }),
             BoolSpec("红包", "贴左/右缘的正方形挂件（约 81dp、可点击、无文字）整棵子树隐藏，可关掉还原", { it.enableKsHideRedPacket }, { s, v -> s.copy(enableKsHideRedPacket = v) }),
             BoolSpec("右侧互动栏", "整条隐藏右侧操作栏（点赞/评论/收藏/分享/私聊/头像，按 group_right_action_bar_root_layout 命中），可关掉还原", { it.enableKsHideShare }, { s, v -> s.copy(enableKsHideShare = v) }),
+            BoolSpec("精选顶栏", "隐藏精选页顶部整条（按 featured_milano_front_view 命中，整棵子树），可关掉还原", { it.enableKsHideTopBar }, { s, v -> s.copy(enableKsHideTopBar = v) }),
             BoolSpec("底部字幕", "", { it.enableBottomCaption }, { s, v -> s.copy(enableBottomCaption = v) }),
             BoolSpec("右侧操作栏", "", { it.enableRightActions }, { s, v -> s.copy(enableRightActions = v) }),
             BoolSpec("红点", "", { it.enableRedDot }, { s, v -> s.copy(enableRedDot = v) }),
