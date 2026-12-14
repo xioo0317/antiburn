@@ -5,4 +5,8 @@
 plugins {
     id 'com.android.application' version '9.4.1' apply false
     id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21' apply false
+    // Miuix nav 的 NavKey 回退栈用 kotlinx.serialization 保存（rememberNavBackStack
+    // 内联后调用 serializer<AbRoute>()）。AbRoute 标了 @Serializable，必须应用本插件
+    // 才会生成 AbRoute$$serializer；否则首帧抛 SerializationException，进入应用即闪退。
+    id 'org.jetbrains.kotlin.plugin.serialization' version '2.4.21' apply false
 }

@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application'
     // 版本统一由根工程 plugins{} 管理，避免两处版本不一致
     id 'org.jetbrains.kotlin.plugin.compose'
+    // AbRoute 的 @Serializable 由它生成 serializer（见根 build.gradle 注释）。
+    id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
 android {
@@ -17,8 +19,8 @@ android {
         applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
-        versionCode 234
-        versionName "3.9.2"
+        versionCode 235
+        versionName "3.9.3"
     }
 
     compileOptions {
@@ -142,6 +144,8 @@ dependencies {
     // KSU v3.3.2 路由同款：系统预测性返回（NavDisplay 内部滑动返回配合）与 kotlinx.serialization。
     // miuix-nav 的 NavKey / NavDisplay 已在上面引入；navigationevent 供系统返回事件接入。
     implementation 'androidx.navigationevent:navigationevent-compose:1.2.0'
+    // 显式声明：@Serializable 生成的 AbRoute$$serializer 依赖该运行时（版本与 miuix-nav 传递依赖对齐）。
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0'
 
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
 

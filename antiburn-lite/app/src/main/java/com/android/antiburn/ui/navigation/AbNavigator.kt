@@ -2,6 +2,7 @@ package com.android.antiburn.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
@@ -16,8 +17,17 @@ import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
  *
  * 这样既拿到 KSU 的 NavDisplay / 滑动返回 / 回退栈能力，又不必为十几个页面各写一个 data class。
  */
+// 每一层都必须标 @Serializable：Miuix 的 rememberNavBackStack 会把整条栈序列化进
+// rememberSaveable，内部的 serializer<AbRoute>() 需要为 sealed 父类型与所有子类型
+// 都生成 serializer。漏标任一处，首帧就会抛
+// "Serializer for class 'AbRoute' is not found" —— 表现为进入应用立刻闪退。
+// 与 KSU v3.3.2 的 Route : NavKey 写法一致（KSU 每个 Route 都带 @Serializable）。
+@Serializable
 sealed interface AbRoute : NavKey {
+    @Serializable
     data object Main : AbRoute
+
+    @Serializable
     data class Sub(val page: String) : AbRoute
 }
 

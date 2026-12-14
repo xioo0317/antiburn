@@ -30,9 +30,10 @@ docs/            版本说明与设计记录
 
 ## 版本
 
-当前源码版本 `3.9.2`（vc234）。v3.9.0 起采用 Coui（ColorOS）/ Miuix（MIUI）双 UI 架构，
+当前源码版本 `3.9.3`（vc235）。v3.9.0 起采用 Coui（ColorOS）/ Miuix（MIUI）双 UI 架构，
 可在「设置 › 主题设置」切换；v3.9.2 按 KSU v3.3.2 重写 Miuix 侧（每页独立玻璃顶栏、NavDisplay 路由与滑动返回、照搬取色设置页与玻璃菜单），
-默认 UI 改为 Miuix（澎湃 4 观感）。说明见 [docs/防烧屏v3.9.0-双UI架构说明.md](docs/防烧屏v3.9.0-双UI架构说明.md)。
+默认 UI 改为 Miuix（澎湃 4 观感）；v3.9.3 修复 v3.9.2「进入应用立即闪退」（`AbRoute` 缺 `@Serializable`
+导致 NavBackStack 首帧序列化抛异常）。说明见 [docs/防烧屏v3.9.0-双UI架构说明.md](docs/防烧屏v3.9.0-双UI架构说明.md)。
 组件库与架构说明见 [docs/防烧屏v3.9.0-双UI架构说明.md](docs/防烧屏v3.9.0-双UI架构说明.md)。
 本仓库不提供安装包，安装与更新只在镜像仓库 Releases：
 https://github.com/Xposed-Modules-Repo/io.github.wumisc.antiburn/releases
