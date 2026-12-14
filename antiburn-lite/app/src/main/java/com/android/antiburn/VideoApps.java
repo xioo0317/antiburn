@@ -76,4 +76,46 @@ public final class VideoApps {
             default: return "unknown";
         }
     }
+
+    /**
+     * v3.8.17：节点树 dump 的日志文件名（应用拼名），覆盖全部 6 个目标 App。
+     *
+     * <p>与 {@link #of} 刻意分开：{@code of()} 只认进隐藏规则链路的四个 App，
+     * 火龙漫剧 / 红果免费漫剧目前「只加作用域 + 抓树、不写隐藏规则」，不能混进
+     * {@link Kind}，否则会被 {@code AppRules.of()} 误套现成规则。这里单独给一份
+     * 「包名 → 拼名」映射，供 {@code ViewTreeDumper} 决定写哪个 {@code <拼名>.log}。</p>
+     *
+     * <p>包名前缀匹配与 {@link #of} 保持同一口径（渠道 / 变体包自动覆盖）。</p>
+     */
+    public static String treeLogName(String pkg) {
+        if (pkg == null || pkg.isEmpty()) {
+            return null;
+        }
+        // 抖音
+        if (pkg.startsWith("com.ss.android.ugc.aweme")) {
+            return "douyin";
+        }
+        // 红果短剧（com.phoenix.read，含谷歌版）
+        if (pkg.startsWith("com.phoenix.read")) {
+            return "hongguoduanju";
+        }
+        // 快手（含极速版）
+        if (pkg.startsWith("com.smile.gifmaker") || pkg.startsWith("com.kuaishou.nebula")) {
+            return "kuaishou";
+        }
+        // 哔哩哔哩（含 HD / 概念版 / 国际版）
+        if (pkg.startsWith("tv.danmaku.bili") || pkg.startsWith("com.bilibili.app.")
+                || pkg.startsWith("com.bilibili.intl")) {
+            return "bilibili";
+        }
+        // 火龙漫剧（com.tencent.kairos，单开设置页）
+        if (pkg.startsWith("com.tencent.kairos")) {
+            return "huolong";
+        }
+        // 红果免费漫剧（com.kylin.read，归红果短剧设置页）
+        if (pkg.startsWith("com.kylin.read")) {
+            return "hongguomianju";
+        }
+        return null;
+    }
 }

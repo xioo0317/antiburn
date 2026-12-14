@@ -349,6 +349,68 @@ public class XposedInit implements IXposedHookLoadPackage {
                 + "\" 2>/dev/null || echo " + b64 + " | base64 -d > /data/local/tmp/" + name);
     }
 
+    /**
+     * v3.8.17：写节点树 dump（可能上百 KB）到 {@code <拼名>.log}。
+     *
+     * <p>不能直接用 {@link #writeSharedFile}：它 su 兜底是单条
+     * {@code echo <base64> | base64 -d}，而 Linux 单参数上限 128KB，整棵树编码后
+     * 轻松超限 → E2BIG → 用户目录一个字都拿不到。这里按 48KB 原文分块：
+     * 直写路径「首块覆盖、后续追加」；su 兜底逐块一条命令，每块 base64 ≈64KB，
+     * 稳在单参数上限内，块间串行 append 拼成完整文件。</p>
+     */
+    public static boolean writeTreeFile(String name, String content) {
+        byte[] data = content.getBytes(StandardCharsets.UTF_8);
+        final int chunk = 48 * 1024;
+        String[] paths = {
+                ConfStore.LOG_DIR + "/" + name,
+                ConfStore.LOG_DIR_FALLBACK + "/" + name,
+                "/data/local/tmp/" + name,
+        };
+        // 直写：首块覆盖，后续追加；任一路径整棵树写完即成功
+        for (String p : paths) {
+            boolean ok = true;
+            try {
+                if (data.length == 0) {
+                    try (FileOutputStream fo = new FileOutputStream(p, false)) {
+                        // 空树也要落一个空文件
+                    }
+                }
+                for (int off = 0; off < data.length; off += chunk) {
+                    int len = Math.min(chunk, data.length - off);
+                    try (FileOutputStream fo = new FileOutputStream(p, off > 0)) {
+                        fo.write(data, off, len);
+                    }
+                }
+            } catch (Throwable ignored) {
+                ok = false;
+            }
+            if (ok) {
+                return true;
+            }
+        }
+        // su 兜底：逐块写，每块一条命令，编码后 ≈64KB 远低于单参数上限
+        String target = ConfStore.LOG_DIR + "/" + name;
+        try {
+            ConfStore.execSu("mkdir -p \"" + ConfStore.LOG_DIR + "\" \"" + ConfStore.LOG_DIR_FALLBACK
+                    + "\" 2>/dev/null; rm -f \"" + target + "\" 2>/dev/null; true");
+            boolean all = true;
+            for (int off = 0; off < data.length; off += chunk) {
+                int len = Math.min(chunk, data.length - off);
+                byte[] piece = new byte[len];
+                System.arraycopy(data, off, piece, 0, len);
+                String b64 = Base64.encodeToString(piece, Base64.NO_WRAP);
+                boolean w = ConfStore.execSu("echo " + b64 + " | base64 -d >> \"" + target
+                        + "\" 2>/dev/null; true");
+                if (!w) {
+                    all = false;
+                }
+            }
+            return all;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         String pkg = lpparam.packageName;
@@ -362,6 +424,14 @@ public class XposedInit implements IXposedHookLoadPackage {
             diagForce("ENTER pkg=" + pkg + " proc=" + proc);
         } catch (Throwable ignored) {
             // 连日志都写不出去时，宁可继续走主流程，也不能因为这个探针把注入挡掉
+        }
+        // v3.8.17：六目标 App 通用节点树导出器。放在所有分支之前 —— 火龙漫剧 /
+        // 红果免费漫剧目前没有隐藏规则、不会进下面任何 Kind 分支，但仍要抓树；
+        // init() 内部用 VideoApps.treeLogName() 自判目标，非目标零开销返回。
+        try {
+            ViewTreeDumper.init(lpparam);
+        } catch (Throwable t) {
+            diagForce("TREEDUMP INIT FAILED " + pkg + ": " + Log.getStackTraceString(t));
         }
         // v2.8.0：包名识别收敛到 VideoApps 单一真源。渠道包 / 变体包
         // （真机实证：抖音 com.ss.android.ugc.aweme.mobile、B站 com.bilibili.app.in）

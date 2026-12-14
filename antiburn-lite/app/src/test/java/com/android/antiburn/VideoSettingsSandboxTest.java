@@ -94,6 +94,29 @@ public class VideoSettingsSandboxTest {
         assertEquals("unknown", VideoApps.label(VideoApps.Kind.NONE));
     }
 
+    // --------------------------------------------------- v3.8.17 节点树 dump 拼名映射（6 App）
+
+    @Test
+    public void treeLogNameCoversAllSixAppsAndVariants() {
+        assertEquals("douyin", VideoApps.treeLogName("com.ss.android.ugc.aweme.mobile"));
+        assertEquals("hongguoduanju", VideoApps.treeLogName("com.phoenix.read.oversea.gp"));
+        assertEquals("kuaishou", VideoApps.treeLogName("com.kuaishou.nebula"));
+        assertEquals("bilibili", VideoApps.treeLogName("com.bilibili.app.in"));
+        // 火龙 / 红果免费漫剧：抓树目标但不进隐藏规则 Kind
+        assertEquals("huolong", VideoApps.treeLogName("com.tencent.kairos"));
+        assertEquals("hongguomianju", VideoApps.treeLogName("com.kylin.read"));
+        assertEquals(VideoApps.Kind.NONE, VideoApps.of("com.tencent.kairos"));
+        assertEquals(VideoApps.Kind.NONE, VideoApps.of("com.kylin.read"));
+    }
+
+    @Test
+    public void treeLogNameRejectsNonDumpTargets() {
+        assertEquals(null, VideoApps.treeLogName(null));
+        assertEquals(null, VideoApps.treeLogName(""));
+        assertEquals(null, VideoApps.treeLogName("com.android.systemui"));
+        assertEquals(null, VideoApps.treeLogName("com.tencent.mm"));
+    }
+
     // ------------------------------------------------------------------ 通用设置语义
 
 

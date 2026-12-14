@@ -345,6 +345,22 @@ public final class VideoHideEngine {
      */
     private static final boolean SAFE_RESTORE = true;
 
+    /**
+     * v3.8.17 隐藏调试期总闸（编译期常量）：true = 暂停「周期性隐藏/显示」，
+     * 隐藏态改为常驻，由悬浮球点击在「隐藏生效 ⇄ 全部显示」间手动切换。
+     *
+     * <p>为什么加：本轮要给六个 App 抓节点树、由用户直接指出要隐藏的节点再写规则，
+     * 调试期必须让「藏下去的东西一直藏着，点球才现形」，否则 hideSec/showSec 每轮
+     * 相位翻转会把刚藏好的节点放出来，无法对照节点树确认隐藏是否命中。</p>
+     *
+     * <p>实现范围：只改 tick() 里那段「按单调时钟取模判 shouldHide」的相位逻辑 ——
+     * 换成读 {@link #forceShow}（false=常驻隐藏，true=全部显示）。布局事件驱动
+     * （onResume / onGlobalLayout / rescan / DPH / THH）一行不动，仍即时生效，
+     * 因此新容器一出现就被压住，点球即时现形。定位好后改回 false 即恢复周期显隐，
+     * 悬浮球行为保持不变（它本来就只切 forceShow）。</p>
+     */
+    private static final boolean DEBUG_HIDE_MANUAL_BY_BALL = true;
+
     /** v2.9.6：上一轮被常驻隐藏的弹窗容器。独立于五区 / 直播三区，showAll() 不遍历它。 */
     private static final List<View> dramaPaywallList = new ArrayList<>();
     /** v2.9.6：DPH 诊断只记上一次状态，状态变化才落盘一条，避免每轮刷屏。 */
@@ -2732,8 +2748,16 @@ public final class VideoHideEngine {
         //
         // 取模相位不依赖任何本地状态：任何一次 tick 都直接由共享时钟算出此刻该藏还是该显，
         // 隐藏段恒等于 hideSec、显示段恒等于 showSec，且与 SystemUI 状态栏逐秒对齐。
-        long pos = now % (hideMs + showMs);
-        boolean shouldHide = pos < hideMs;
+        // v3.8.17 调试期：暂停周期相位，隐藏常驻、只由悬浮球（forceShow）控制。
+        // forceShow=false → 保持隐藏；true → 保持全部显示。布局事件驱动照常即时施加，
+        // 保证新容器一出现就压住、点球即时现形。恢复周期把 DEBUG_HIDE_MANUAL_BY_BALL 改 false。
+        boolean shouldHide;
+        if (DEBUG_HIDE_MANUAL_BY_BALL) {
+            shouldHide = !forceShow;
+        } else {
+            long pos = now % (hideMs + showMs);
+            shouldHide = pos < hideMs;
+        }
         if (shouldHide && !hidden) {
             hideEnabled();
             hidden = true;
@@ -2761,6 +2785,10 @@ public final class VideoHideEngine {
     private static boolean phaseWantsHide() {
         if (!Config.enableStatus || !isScreenOn()) {
             return false;
+        }
+        // v3.8.17 调试期与 tick() 同一口径：周期相位暂停，隐藏与否只看悬浮球。
+        if (DEBUG_HIDE_MANUAL_BY_BALL) {
+            return !forceShow;
         }
         long hideMs = Math.max(1, Config.hideSec) * 1000L;
         long showMs = Math.max(1, Config.showSec) * 1000L;
@@ -5567,11 +5595,17 @@ public final class VideoHideEngine {
     /** 点击悬浮球：切换 隐藏生效 ↔ 强制显示全部隐藏控件 */
     private static void toggleForceShow() {
         forceShow = !forceShow;
-        XposedInit.diagForce("BALL click pkg=" + selfPkg + " forceShow=" + forceShow);
+        XposedInit.diagForce("BALL click pkg=" + selfPkg + " forceShow=" + forceShow
+                + " manual=" + (DEBUG_HIDE_MANUAL_BY_BALL ? 1 : 0));
         if (forceShow) {
             showAll();   // 立即显示所有被隐藏控件
         } else {
             hideEnabled();
+        }
+        // v3.8.17 调试期：hidden 立即同步到球的状态，避免 hookDiag / 事件驱动
+        // 在下一轮 tick 之前读到「球已是显、hidden 仍=1」的不一致窗口。
+        if (DEBUG_HIDE_MANUAL_BY_BALL) {
+            hidden = !forceShow;
         }
         if (ballView instanceof TextView) {
             applyBallFace((TextView) ballView);
