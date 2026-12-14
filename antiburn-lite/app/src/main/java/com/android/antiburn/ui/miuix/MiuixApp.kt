@@ -1,6 +1,5 @@
 package com.android.antiburn.ui.miuix
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,6 +28,10 @@ import com.android.antiburn.ui.AbScopeMenuAction
 import com.android.antiburn.ui.AbUiActions
 import com.android.antiburn.ui.AbUiState
 import com.android.antiburn.ui.component.WorkingStateCard
+import com.android.antiburn.ui.navigation.AbNavigator
+import com.android.antiburn.ui.navigation.AbRoute
+import com.android.antiburn.ui.navigation.LocalAbNavigator
+import com.android.antiburn.ui.navigation.rememberAbNavigator
 import com.android.antiburn.ui.pageTitle
 import com.android.antiburn.ui.screen.AbSubPage
 import top.yukonga.miuix.kmp.basic.Card
@@ -39,138 +41,249 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
+import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 
 /**
- * Miuix（MIUI / HyperOS 风格）界面入口。
+ * Miuix（MIUI / HyperOS 4 风格）界面入口 —— 照 KernelSU v3.3.2 的主骨架。
  *
- * 与 KernelSU `MainActivity` 的 Miuix 分支同构：
- * - 顶栏用 Miuix `GlassTopAppBar`（progressiveBlur + backdrop），即图二那种模糊玻璃顶栏；
- * - 底栏用从 KSU 源码提取的 [FloatingBottomBar] 液态玻璃悬浮导航；
- * - 页面内容 layerBackdrop 到同一张 backdrop，弹出菜单/下拉复用（澎湃 4 观感）；
- * - 所有卡片、开关、下拉均取自上游 Miuix 组件库，二级页面走 [AbSubPage] 分发。
+ * 与 KSU `MainActivity` 同构：
+ * - 导航用 miuix-nav 的 [NavDisplay] + [AbNavigator.backStack]，二级页滑动返回走
+ *   [NavSwipeDirection.LeftToRight]，系统返回由 NavDisplay 的 onBack 弹栈；
+ * - 每个路由条目各自一个 Scaffold + [GlassTopAppBar]（progressiveBlur + backdrop + 折叠），
+ *   对应 KSU 里每个 XxxScreen 自己的顶栏；
+ * - 底栏两种样式：普通玻璃 [GlassNavigationBar]（KSU 默认）与从 KSU 源码提取的
+ *   [FloatingBottomBar] 液态玻璃悬浮底栏（开关 enableFloatingBottomBar）；
+ * - 页面内容 layerBackdrop 到同一张 backdrop，下拉菜单/顶栏复用模糊底图；
+ * - 二级页面由 [AbSubPage] 再按 LocalUiMode 分发（本文件即 Miuix 实现侧）。
  */
 @Composable
 internal fun MiuixApp(state: AbUiState, actions: AbUiActions, dark: Boolean) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var page by rememberSaveable { mutableStateOf<String?>(null) }
-    // 预测性返回手势：Compose BackHandler 自动接入 OnBackInvokedCallback，
-    // 二级页面返回走系统预测性返回动画（Manifest 已开启 enableOnBackInvokedCallback）。
-    BackHandler(enabled = page != null) { page = null }
-
-    val scrollBehavior = MiuixScrollBehavior()
-    val title = if (page == null) when (tab) {
-        0 -> "首页"
-        1 -> "功能"
-        else -> "设置"
-    } else pageTitle(page!!)
-
+    val navigator = rememberAbNavigator()
     val backdrop = rememberBlurBackdrop(state.enableBlur)
     val blurEnabled = state.enableBlur && isRuntimeShaderSupported()
+    // KSU：enable_swipe_dismiss 默认 true，左滑返回上一页。
+    val swipeDismiss = NavSwipeDirection.LeftToRight
 
-    CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
+    GlassMenuHost {
         Box(Modifier.fillMaxSize()) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-                topBar = {
-                    GlassTopAppBar(
-                        title = title,
-                        largeTitle = title,
-                        navigationIcon = {
-                            if (page != null) {
-                                GlassIconButton(onClick = { page = null }) {
-                                    Icon(AbIcons.Back, contentDescription = "返回")
-                                }
-                            }
-                        },
-                        actions = {
-                            GlassIconButton(onClick = {
-                                actions.onScopeMenuAction(AbScopeMenuAction.RESTART_SCOPE_AND_INJECT)
-                            }) {
-                                Icon(AbIcons.More, contentDescription = "作用域操作")
-                            }
-                        },
-                        backdrop = backdrop,
-                        progressiveBlur = blurEnabled,
-                        scrollBehavior = scrollBehavior,
-                    )
-                },
-                bottomBar = {
-                    if (page == null && backdrop != null) {
-                        FloatingBottomBar(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                            selectedIndex = tab,
-                            onSelected = { tab = it },
-                            backdrop = backdrop,
-                            tabsCount = 3,
-                            isBlurEnabled = blurEnabled,
-                        ) { activateTab ->
-                            navItems.forEachIndexed { index, (label, icon) ->
-                                FloatingBottomBarItem(
-                                    selected = tab == index,
-                                    onClick = { activateTab(index) },
-                                ) {
-                                    Icon(imageVector = icon, contentDescription = label)
-                                    Text(text = label)
-                                }
-                            }
-                        }
-                    } else if (page == null) {
-                        // 设备不支持 RuntimeShader：降级为普通文本导航也能切 tab。
-                        Row(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            navItems.forEachIndexed { index, (label, _) ->
-                                TextButton(text = label, onClick = { tab = index })
-                            }
-                        }
-                    }
-                },
-                popupHost = {},
-            ) { padding ->
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+            CompositionLocalProvider(
+                LocalAbNavigator provides navigator,
+                LocalPageBackdrop provides backdrop,
+            ) {
+                NavDisplay(
+                    backStack = navigator.backStack,
+                    effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius()),
+                    onBack = { navigator.pop() },
                 ) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        if (page == null) {
-                            when (tab) {
-                                0 -> MiuixHomePage(state, actions, dark) { page = it }
-                                1 -> MiuixFeaturesPage(state, actions) { page = it }
-                                else -> MiuixSettingsPage(state) { page = it }
-                            }
-                        } else {
-                            AbSubPage(page!!, state, actions, dark) { page = it }
-                        }
+                    entry<AbRoute.Main>(swipeDismiss = NavSwipeDirection.None) {
+                        MiuixMainEntry(state, actions, dark, backdrop, blurEnabled)
                     }
-                    MiuixDialogs(state, actions)
+                    entry<AbRoute.Sub>(swipeDismiss = swipeDismiss) { route ->
+                        MiuixSubEntry(route.page, state, actions, dark, backdrop, blurEnabled)
+                    }
                 }
             }
+
+            // 全局弹窗：与路由无关，覆盖在最上层（与 KSU GlassModalFocusHost 同层）。
+            MiuixDialogs(state, actions)
 
             HintBar(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = if (page == null) 96.dp else 24.dp),
+                    .padding(bottom = if (navigator.canGoBack) 24.dp else 96.dp),
             )
         }
     }
 }
 
-private val navItems = listOf(
-    "首页" to AbIcons.Home,
-    "功能" to AbIcons.Feature,
-    "设置" to AbIcons.Settings,
-)
+/** 右上角玻璃弹出菜单：照 KSU 图四，列出重启作用域 / 软重启 / 重启设备 / 恢复默认 / 卸载。 */
+@Composable
+private fun ScopeMenuButton(actions: AbUiActions) {
+    GlassMenuButton(
+        icon = AbIcons.More,
+        contentDescription = "作用域操作",
+    ) { dismiss ->
+        val items = listOf(
+            "重启作用域并重新注入" to AbScopeMenuAction.RESTART_SCOPE_AND_INJECT,
+            "软重启" to AbScopeMenuAction.SOFT_REBOOT,
+            "重启设备" to AbScopeMenuAction.REBOOT_DEVICE,
+            "恢复默认设置" to AbScopeMenuAction.RESET_DEFAULTS,
+            "卸载本模块" to AbScopeMenuAction.UNINSTALL,
+        )
+        items.forEach { (label, action) ->
+            GlassMenuItem(text = label) {
+                dismiss()
+                actions.onScopeMenuAction(action)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 主条目（首页/功能/设置 tab）
+
+@Composable
+private fun MiuixMainEntry(
+    state: AbUiState,
+    actions: AbUiActions,
+    dark: Boolean,
+    backdrop: LayerBackdrop?,
+    blurEnabled: Boolean,
+) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val navigator = LocalAbNavigator.current
+    val scrollBehavior = MiuixScrollBehavior()
+    val title = when (tab) {
+        0 -> "首页"
+        1 -> "功能"
+        else -> "设置"
+    }
+    val openPage: (String) -> Unit = { navigator.push(AbRoute.Sub(it)) }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            GlassTopAppBar(
+                title = title,
+                largeTitle = title,
+                actions = { ScopeMenuButton(actions) },
+                backdrop = backdrop,
+                progressiveBlur = blurEnabled,
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        bottomBar = {
+            MiuixBottomBar(tab, state, blurEnabled, backdrop) { tab = it }
+        },
+        popupHost = {},
+    ) { padding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+        ) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                when (tab) {
+                    0 -> MiuixHomePage(state, actions, dark, openPage)
+                    1 -> MiuixFeaturesPage(state, actions, openPage)
+                    else -> MiuixSettingsPage(state, openPage)
+                }
+            }
+        }
+    }
+}
+
+/** 底栏双样式：KSU 默认普通玻璃导航；开关打开时用从 KSU 提取的液态玻璃悬浮底栏。 */
+@Composable
+private fun MiuixBottomBar(
+    selected: Int,
+    state: AbUiState,
+    blurEnabled: Boolean,
+    backdrop: LayerBackdrop?,
+    onSelect: (Int) -> Unit,
+) {
+    if (state.enableFloatingBottomBar && backdrop != null) {
+        FloatingBottomBar(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            selectedIndex = selected,
+            onSelected = onSelect,
+            backdrop = backdrop,
+            tabsCount = navItems.size,
+            isBlurEnabled = blurEnabled,
+        ) { activateTab ->
+            navItems.forEachIndexed { index, (label, icon) ->
+                FloatingBottomBarItem(
+                    selected = selected == index,
+                    onClick = { activateTab(index) },
+                ) {
+                    Icon(imageVector = icon, contentDescription = label)
+                    Text(text = label)
+                }
+            }
+        }
+    } else if (backdrop != null) {
+        // KSU 默认：普通玻璃导航条（图三底部那种）。
+        GlassNavigationBar(
+            items = navItems.map { (label, icon) ->
+                GlassNavigationItem(icon = icon, label = label, contentDescription = label)
+            },
+            selectedIndex = selected,
+            onSelect = onSelect,
+            backdrop = backdrop,
+        )
+    } else {
+        // 设备不支持 RuntimeShader：降级为普通文本导航也能切 tab。
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            navItems.forEachIndexed { index, (label, _) ->
+                TextButton(text = label, onClick = { onSelect(index) })
+            }
+        }
+    }
+}
+
+/** 二级页入口：通过 LocalAbNavigator 压栈，标题/返回/右上角菜单各自一份。 */
+@Composable
+private fun MiuixSubEntry(
+    page: String,
+    state: AbUiState,
+    actions: AbUiActions,
+    dark: Boolean,
+    backdrop: LayerBackdrop?,
+    blurEnabled: Boolean,
+) {
+    val navigator = LocalAbNavigator.current
+    val openPage: (String) -> Unit = { navigator.push(AbRoute.Sub(it)) }
+    val scrollBehavior = MiuixScrollBehavior()
+    val title = pageTitle(page)
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            GlassTopAppBar(
+                title = title,
+                largeTitle = title,
+                navigationIcon = {
+                    GlassIconButton(onClick = { navigator.pop() }) {
+                        Icon(AbIcons.Back, contentDescription = "返回")
+                    }
+                },
+                actions = { ScopeMenuButton(actions) },
+                backdrop = backdrop,
+                progressiveBlur = blurEnabled,
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        popupHost = {},
+    ) { padding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+        ) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                AbSubPage(page, state, actions, dark, openPage)
+            }
+        }
+    }
+}
 
 // ---------------------------------------------------------------- 首页
 
@@ -327,3 +440,9 @@ private fun MiuixDialogs(state: AbUiState, actions: AbUiActions) {
         }
     }
 }
+
+private val navItems = listOf(
+    "首页" to AbIcons.Home,
+    "功能" to AbIcons.Feature,
+    "设置" to AbIcons.Settings,
+)

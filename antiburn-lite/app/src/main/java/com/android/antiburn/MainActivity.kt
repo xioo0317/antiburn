@@ -1001,6 +1001,8 @@ private fun BurnInProtectApp() {
     // 主题配色 / 模糊开关：纯应用设置（SharedPreferences），与 Hook 侧 antiburn.conf 无关。
     var colorMode by remember { mutableStateOf(ThemeStore.getColorMode(context)) }
     var enableBlur by remember { mutableStateOf(ThemeStore.getEnableBlur(context)) }
+    var enableFloatingBottomBar by remember { mutableStateOf(ThemeStore.getEnableFloatingBottomBar(context)) }
+    var pageScale by remember { mutableStateOf(ThemeStore.getPageScale(context)) }
 
     /** 打开外部链接（项目地址 / 开源项目致敬名单），失败时给出明确提示而不是静默无反应。 */
     val openUrl: (String) -> Unit = { url ->
@@ -1551,6 +1553,8 @@ private fun BurnInProtectApp() {
             uiMode = uiMode,
             colorMode = colorMode,
             enableBlur = enableBlur,
+            enableFloatingBottomBar = enableFloatingBottomBar,
+            pageScale = pageScale,
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,
@@ -1597,6 +1601,14 @@ private fun BurnInProtectApp() {
             onEnableBlurChange = { enable: Boolean ->
                 ThemeStore.setEnableBlur(context, enable)
                 enableBlur = enable
+            },
+            onEnableFloatingBottomBarChange = { enable: Boolean ->
+                ThemeStore.setEnableFloatingBottomBar(context, enable)
+                enableFloatingBottomBar = enable
+            },
+            onPageScaleChange = { scale: Float ->
+                ThemeStore.setPageScale(context, scale)
+                pageScale = scale
             },
         ),
     )

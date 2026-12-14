@@ -3,6 +3,9 @@ package com.android.antiburn.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.android.antiburn.ui.coui.CouiApp
 import com.android.antiburn.ui.miuix.MiuixApp
 
@@ -22,9 +25,15 @@ fun AntiburnUi(state: AbUiState, actions: AbUiActions) {
     val dark = state.colorMode.isDark || (state.colorMode.isSystem && systemDark)
 
     AntiburnTheme(colorMode = state.colorMode) {
+        // 界面缩放（照 KSU MainActivity 的 LocalDensity provides Density(...)）。
+        val systemDensity = LocalDensity.current
+        val density = remember(systemDensity, state.pageScale) {
+            Density(systemDensity.density * state.pageScale, systemDensity.fontScale)
+        }
         CompositionLocalProvider(
             LocalUiMode provides state.uiMode,
             LocalColorMode provides state.colorMode.value,
+            LocalDensity provides density,
         ) {
             when (state.uiMode) {
                 UiMode.Coui -> CouiApp(state, actions, dark)

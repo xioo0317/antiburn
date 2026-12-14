@@ -54,6 +54,8 @@ object ThemeStore {
     private const val PREF = "antiburn_ui"
     private const val KEY_COLOR_MODE = "color_mode"
     private const val KEY_ENABLE_BLUR = "enable_blur"
+    private const val KEY_FLOATING_BOTTOM_BAR = "floating_bottom_bar"
+    private const val KEY_PAGE_SCALE = "page_scale"
 
     fun getColorMode(context: Context): ColorMode =
         ColorMode.fromValue(
@@ -74,5 +76,25 @@ object ThemeStore {
     fun setEnableBlur(context: Context, enable: Boolean) {
         context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_ENABLE_BLUR, enable).apply()
+    }
+
+    /** 悬浮底栏样式：false=普通玻璃底栏（KSU 默认），true=液态玻璃悬浮底栏（iOS 风格）。 */
+    fun getEnableFloatingBottomBar(context: Context): Boolean =
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getBoolean(KEY_FLOATING_BOTTOM_BAR, false)
+
+    fun setEnableFloatingBottomBar(context: Context, enable: Boolean) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_FLOATING_BOTTOM_BAR, enable).apply()
+    }
+
+    /** 界面缩放比例（0.8f..1.1f，默认 1f），照 KSU page_scale。 */
+    fun getPageScale(context: Context): Float =
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getFloat(KEY_PAGE_SCALE, 1f)
+
+    fun setPageScale(context: Context, scale: Float) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .edit().putFloat(KEY_PAGE_SCALE, scale).apply()
     }
 }

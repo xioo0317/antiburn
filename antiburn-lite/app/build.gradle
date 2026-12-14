@@ -17,8 +17,8 @@ android {
         applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
-        versionCode 233
-        versionName "3.9.1"
+        versionCode 234
+        versionName "3.9.2"
     }
 
     compileOptions {
@@ -138,6 +138,10 @@ dependencies {
     implementation "top.yukonga.miuix.kmp:miuix-nav-android:$miuixVersion"
     implementation "top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion"
     implementation "top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion"
+
+    // KSU v3.3.2 路由同款：系统预测性返回（NavDisplay 内部滑动返回配合）与 kotlinx.serialization。
+    // miuix-nav 的 NavKey / NavDisplay 已在上面引入；navigationevent 供系统返回事件接入。
+    implementation 'androidx.navigationevent:navigationevent-compose:1.2.0'
 
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
 

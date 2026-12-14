@@ -26,7 +26,8 @@ enum class UiMode(val value: String) {
         }
 
         /** 默认沿用项目原有的 COUI 外观，老用户升级后界面不变。 */
-        val DEFAULT_VALUE = Coui.value
+        // 照 KSU v3.3.2：MIUI/Miuix 风格为默认（澎湃 4 观感）。
+        val DEFAULT_VALUE = Miuix.value
     }
 }
 

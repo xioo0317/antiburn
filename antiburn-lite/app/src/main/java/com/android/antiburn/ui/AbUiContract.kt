@@ -48,6 +48,10 @@ data class AbUiState(
     val colorMode: ColorMode = ColorMode.SYSTEM,
     /** 模糊 / 液态玻璃开关（设备不支持 RuntimeShader 时自动降级为纯色）。 */
     val enableBlur: Boolean = true,
+    /** 底栏样式：false=普通玻璃底栏（KSU 默认），true=液态玻璃悬浮底栏。 */
+    val enableFloatingBottomBar: Boolean = false,
+    /** 界面缩放比例（0.8f..1.1f），照 KSU page_scale。 */
+    val pageScale: Float = 1f,
 )
 
 /**
@@ -98,6 +102,8 @@ data class AbUiActions(
     // ---- 主题：切换配色模式 / 模糊开关（UI 只传值，落盘由功能层负责）----
     val onColorModeChange: (ColorMode) -> Unit,
     val onEnableBlurChange: (Boolean) -> Unit,
+    val onEnableFloatingBottomBarChange: (Boolean) -> Unit,
+    val onPageScaleChange: (Float) -> Unit,
 )
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */
