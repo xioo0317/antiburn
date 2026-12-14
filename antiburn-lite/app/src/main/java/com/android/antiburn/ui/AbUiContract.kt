@@ -82,6 +82,11 @@ data class AbUiActions(
     val onContinueRootGuide: () -> Unit,
     /** 「退出」：关闭引导并退出应用 */
     val onExitRootGuide: () -> Unit,
+    // ---- v3.8.18 调试页：选应用抓取节点树 ----
+    /** 选应用：写 tree_dump_target + root 跳转该应用触发抓树；传应用拼名（douyin/...） */
+    val onCaptureTree: (String) -> Unit,
+    /** 停止抓取：清空 tree_dump_target */
+    val onStopCaptureTree: () -> Unit,
 )
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */
@@ -96,6 +101,10 @@ internal object AbPage {
     const val BILIBILI = "bilibili"
     /** v3.8.8：火龙免费漫剧（com.tencent.kairos）单开的设置页，规则待后续适配。 */
     const val KAIROS = "kairos"
+    /** v3.8.18：红果免费漫剧（com.kylin.read）单开的设置页，规则待后续适配。 */
+    const val HONGGUO_MIANJU = "hongguo_mianju"
+    /** v3.8.18：开发者调试页——选应用抓取节点树。 */
+    const val DEBUG = "debug"
     const val INJECT = "inject"
     const val ALL = "all"
     const val LINKS = "links"
@@ -113,6 +122,8 @@ internal fun pageTitle(page: String): String = when (page) {
     AbPage.KUAISHOU -> "快手"
     AbPage.BILIBILI -> "哔哩哔哩"
     AbPage.KAIROS -> "火龙漫剧"
+    AbPage.HONGGUO_MIANJU -> "红果免费漫剧"
+    AbPage.DEBUG -> "节点树抓取（调试）"
     AbPage.INJECT -> "注入状态"
     AbPage.ALL -> "全部设置"
     AbPage.LINKS -> "相关链接"
@@ -169,9 +180,7 @@ internal object AbCatalog {
 
     val drama = SpecGroup(
         title = "红果短剧",
-        // v3.8.8：红果免费漫剧（com.kylin.read）归本页管理，不单开设置页；
-        // 它的作用域已单独加入推荐清单，隐藏规则待后续版本适配。
-        footer = "含「红果免费漫剧」（com.kylin.read）：共用本页设置，其作用域已单独加入推荐清单；隐藏规则待后续版本适配。",
+        footer = "红果免费漫剧（com.kylin.read）已独立成页，见功能页；其隐藏规则待后续版本适配。",
         specs = listOf(
             BoolSpec("顶部区域", "", { it.enableDramaTop }, { s, v -> s.copy(enableDramaTop = v) }),
             BoolSpec("底部区域", "", { it.enableDramaBottom }, { s, v -> s.copy(enableDramaBottom = v) }),
@@ -198,6 +207,7 @@ internal object AbCatalog {
             BoolSpec("快捷设置", "音量加 / 减同时按下可唤出设置（快手内生效）", { it.enableKsQuickSettings }, { s, v -> s.copy(enableKsQuickSettings = v) }),
             // v3.8.10：隐藏底部「我」tab 试验——按抓树几何命中右下角导航项，GONE 隐藏，可随时关掉还原。
             BoolSpec("全屏去黑条（测试）", "整条底部导航 GONE + 视频铺满到屏幕底，试验引擎，可关掉还原", { it.enableKsHideNavMine }, { s, v -> s.copy(enableKsHideNavMine = v) }),
+            BoolSpec("红包", "贴左/右缘的正方形挂件（约 81dp、可点击、无文字）整棵子树隐藏，可关掉还原", { it.enableKsHideRedPacket }, { s, v -> s.copy(enableKsHideRedPacket = v) }),
             BoolSpec("底部字幕", "", { it.enableBottomCaption }, { s, v -> s.copy(enableBottomCaption = v) }),
             BoolSpec("右侧操作栏", "", { it.enableRightActions }, { s, v -> s.copy(enableRightActions = v) }),
             BoolSpec("红点", "", { it.enableRedDot }, { s, v -> s.copy(enableRedDot = v) }),
@@ -227,6 +237,14 @@ internal object AbCatalog {
         specs = emptyList(),
     )
 
+    /** v3.8.18：红果免费漫剧单开页。只建页面与作用域说明，隐藏规则待后续适配。 */
+    val hongguoMianju = SpecGroup(
+        title = "红果免费漫剧",
+        footer = "应用包名 com.kylin.read（红果免费漫剧）。作用域已加入推荐清单，"
+                + "请在 LSPosed 里勾选后强行停止该 App 再打开；隐藏规则待后续版本适配。",
+        specs = emptyList(),
+    )
+
     fun groups(page: String): List<SpecGroup> = when (page) {
         AbPage.GENERAL -> listOf(general)
         AbPage.DOUYIN -> listOf(douyin)
@@ -234,6 +252,7 @@ internal object AbCatalog {
         AbPage.KUAISHOU -> listOf(kuaishou)
         AbPage.BILIBILI -> listOf(bilibili)
         AbPage.KAIROS -> listOf(kairos)
+        AbPage.HONGGUO_MIANJU -> listOf(hongguoMianju)
         // 「全部设置」只聚合已有开关的分组，纯说明页不重复铺一遍。
         AbPage.ALL -> listOf(general, douyin, drama, kuaishou, bilibili)
         else -> emptyList()

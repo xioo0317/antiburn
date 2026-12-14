@@ -288,6 +288,8 @@ data class AbState(
     val enableKsQuickSettings: Boolean = false,
     /** v3.8.10：快手「隐藏底部我 tab」试验开关（GONE 右下角「我」导航项），默认关。 */
     val enableKsHideNavMine: Boolean = false,
+    /** v3.8.18：快手「红包」挂件隐藏（几何命中贴边正方形，整棵子树 GONE），默认关。 */
+    val enableKsHideRedPacket: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -363,6 +365,8 @@ private val AbStateSaver = listSaver(
             s.enableKsQuickSettings,
             // v3.8.10：索引 61，纯追加不动旧索引
             s.enableKsHideNavMine,
+            // v3.8.18：索引 62，纯追加不动旧索引
+            s.enableKsHideRedPacket,
         )
     },
     restore = { l: List<Any> ->
@@ -459,6 +463,8 @@ private val AbStateSaver = listSaver(
                 enableKsQuickSettings = Bool(60),
                 // v3.8.10：索引 61，旧 Bundle 缺项兜底 false
                 enableKsHideNavMine = Bool(61),
+                // v3.8.18：索引 62，旧 Bundle 缺项兜底 false
+                enableKsHideRedPacket = Bool(62),
             )
         }
     },
@@ -575,6 +581,8 @@ object AbConf {
             enableKsQuickSettings = b(map["enable_ks_quick_settings"]),
             // v3.8.10：缺键默认 false，老配置升级后行为不变
             enableKsHideNavMine = b(map["enable_ks_hide_nav_mine"]),
+            // v3.8.18：红包挂件隐藏，缺键默认 false
+            enableKsHideRedPacket = b(map["enable_ks_hide_red_packet"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -676,6 +684,8 @@ object AbConf {
         lines["enable_ks_like"] = if (s.enableKsLike) "1" else "0"
         lines["enable_ks_quick_settings"] = if (s.enableKsQuickSettings) "1" else "0"
         lines["enable_ks_hide_nav_mine"] = if (s.enableKsHideNavMine) "1" else "0"
+        // v3.8.18：红包挂件隐藏
+        lines["enable_ks_hide_red_packet"] = if (s.enableKsHideRedPacket) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -776,6 +786,8 @@ object AbConf {
         putB("enable_ks_quick_settings", old.enableKsQuickSettings, new.enableKsQuickSettings)
         // v3.8.10
         putB("enable_ks_hide_nav_mine", old.enableKsHideNavMine, new.enableKsHideNavMine)
+        // v3.8.18
+        putB("enable_ks_hide_red_packet", old.enableKsHideRedPacket, new.enableKsHideRedPacket)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {
@@ -1198,6 +1210,72 @@ private fun BurnInProtectApp() {
         }
     }
 
+    /** 应用拼名 → 主包名（与 VideoApps.treeLogName 同一口径）。 */
+    fun treeDumpPackage(pinyin: String): String? = when (pinyin) {
+        "douyin" -> "com.ss.android.ugc.aweme"
+        "kuaishou" -> "com.smile.gifmaker"
+        "bilibili" -> "tv.danmaku.bili"
+        "hongguoduanju" -> "com.phoenix.read"
+        "huolong" -> "com.tencent.kairos"
+        "hongguomianju" -> "com.kylin.read"
+        else -> null
+    }
+
+    /**
+     * 取目标 App 的 launcher Activity。用 monkey 作为 am start -n 拿不到类名时的兜底，
+     * 这里返回空串时让 am start 失败、由 || monkey 分支接手；能解析到就优先精确启动。
+     */
+    fun launcherOf(pkg: String): String {
+        return try {
+            val pm = context.packageManager
+            val intent = pm.getLaunchIntentForPackage(pkg)
+            intent?.component?.className ?: ""
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+
+    /**
+     * v3.8.18 调试页：选应用拼名 → 写 tree_dump_target → root 跳转目标 App 触发抓树。
+     * 抓树本身由 hook 进程完成、经 ConfigProvider 回写由 App 进程落盘 <拼名>.log。
+     * 这里只负责「设目标 + 拉起应用」，全部放 IO 线程不挡界面。
+     */
+    fun captureTree(pinyin: String) {
+        scope.launch {
+            val pkg = treeDumpPackage(pinyin)
+            if (pkg == null) {
+                status = "未知应用：$pinyin"
+                Hints.show(context, status)
+                return@launch
+            }
+            val result = withContext(Dispatchers.IO) {
+                // 1) 写目标（update 会同步镜像，provider 立刻能读到）
+                ConfStore.update("tree_dump_target", pinyin)
+                // 2) root 跳转目标 App（shell uid 发起，不弹「跳转确认」）。
+                //    能解析到 launcher 就 am start 精确拉起；否则 monkey 按包名拉起。
+                val launcher = launcherOf(pkg)
+                val cmd = if (launcher.isNotEmpty()) {
+                    "am start -n $pkg/$launcher --activity-clear-task --activity-single-top" +
+                        " || monkey -p $pkg -c android.intent.category.LAUNCHER 1"
+                } else {
+                    "monkey -p $pkg -c android.intent.category.LAUNCHER 1"
+                }
+                ConfStore.execSu(cmd)
+            }
+            status = if (result) "已跳转，正在抓取 $pinyin 节点树…" else "跳转失败：请确认 root 已授权"
+            Hints.show(context, status)
+        }
+    }
+
+    /** 停止抓取：清空目标，已注入的 App 下次 reload 后不再写树日志。 */
+    fun stopCaptureTree() {
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { ConfStore.update("tree_dump_target", "") }
+            status = if (ok) "已停止抓取" else "停止失败：请确认 root 已授权"
+            Hints.show(context, status)
+        }
+    }
+
     fun doUpload() {
         scope.launch {
             val msg = withContext(Dispatchers.IO) { LogUploader.uploadBlocking(context) }
@@ -1467,6 +1545,8 @@ private fun BurnInProtectApp() {
             onRetryRootDetect = { retryRootDetect() },
             onContinueRootGuide = { continueFromRootGuide() },
             onExitRootGuide = { exitFromRootGuide() },
+            onCaptureTree = { pinyin -> captureTree(pinyin) },
+            onStopCaptureTree = { stopCaptureTree() },
         ),
     )
 }

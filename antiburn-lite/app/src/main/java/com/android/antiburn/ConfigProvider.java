@@ -35,6 +35,20 @@ public final class ConfigProvider extends ContentProvider {
     public static final String KEY_LOG = "log";
 
     /**
+     * v3.8.18：节点树分块回写通道。hook 进程（untrusted_app）直写 /sdcard 被分区存储拦、
+     * 写 /data/local/tmp 被 SELinux 拦、su 在宿主不可用 —— 三条写路径全断，抓树日志从未落盘。
+     * 这里让 hook 进程把树文本按 &lt;4000 字符分块 call 进来，由有写权限的 App 进程拼接落盘。
+     */
+    public static final String METHOD_PUT_TREE = "antiburn_put_tree";
+    public static final String KEY_TREE_NAME = "tree_name";
+    public static final String KEY_TREE_SESSION = "tree_session";
+    public static final String KEY_TREE_INDEX = "tree_index";
+    public static final String KEY_TREE_COUNT = "tree_count";
+    public static final String KEY_TREE_CHUNK = "tree_chunk";
+    /** 同一棵树的分块缓冲：key = name + ':' + session，收齐后落盘并移除。 */
+    private static final java.util.Map<String, String[]> TREE_BUF = new java.util.HashMap<>();
+
+    /**
      * 热重载记账通道：hook 进程热重载成功后 call 一次，App 侧把时间写进私有 prefs，
      * 界面据此判断「系统界面里跑的已经是新代码」，不再提示重启。
      */
@@ -158,6 +172,11 @@ public final class ConfigProvider extends ContentProvider {
                     return true;
                 }
                 if (VideoApps.of(p) != VideoApps.Kind.NONE) {
+                    return true;
+                }
+                // v3.8.18：火龙漫剧 / 红果免费漫剧只进抓树链路、不进隐藏规则（of() 返回 NONE），
+                // 但它们的 hook 进程同样要 call provider 回写树日志，否则抓树被这道 uid 校验拒掉。
+                if (VideoApps.treeLogName(p) != null) {
                     return true;
                 }
             }
@@ -284,6 +303,58 @@ public final class ConfigProvider extends ContentProvider {
                 Log.w("Antiburn", "note hot reload failed", t);
                 return null;
             }
+        }
+        // v3.8.18：节点树分块回写。hook 进程把树按块送来，App 进程有权限落盘。
+        if (METHOD_PUT_TREE.equals(method)) {
+            String name = extras.getString(KEY_TREE_NAME);
+            long session = extras.getLong(KEY_TREE_SESSION, 0L);
+            int index = extras.getInt(KEY_TREE_INDEX, -1);
+            int count = extras.getInt(KEY_TREE_COUNT, -1);
+            String chunk = extras.getString(KEY_TREE_CHUNK);
+            if (name == null || name.isEmpty() || index < 0 || count <= 0 || index >= count
+                    || chunk == null || chunk.length() > 8000) {
+                return null;
+            }
+            // 防文件名穿越：只接受应用拼名.log 这种简单文件名
+            if (name.contains("/") || name.contains("\\") || !name.endsWith(".log")) {
+                return null;
+            }
+            String key = name + ':' + session;
+            synchronized (TREE_BUF) {
+                String[] parts = TREE_BUF.get(key);
+                if (parts == null) {
+                    parts = new String[count];
+                    TREE_BUF.put(key, parts);
+                }
+                if (parts.length != count) {
+                    TREE_BUF.remove(key);
+                    parts = new String[count];
+                    TREE_BUF.put(key, parts);
+                }
+                parts[index] = chunk;
+                boolean complete = true;
+                StringBuilder all = new StringBuilder();
+                for (int i = 0; i < count; i++) {
+                    if (parts[i] == null) {
+                        complete = false;
+                        break;
+                    }
+                    all.append(parts[i]);
+                }
+                if (complete) {
+                    TREE_BUF.remove(key);
+                    String text = all.toString();
+                    boolean ok = XposedInit.writeTreeFile(name, text);
+                    Log.i("antiburn", "TREE_PUT " + name + " chars=" + text.length() + " ok=" + ok);
+                    Bundle r = new Bundle();
+                    r.putBoolean("ok", ok);
+                    r.putInt("chars", text.length());
+                    return r;
+                }
+            }
+            Bundle r = new Bundle();
+            r.putBoolean("ok", true);
+            return r;
         }
         if (!METHOD_GET.equals(method)) {
             return null;

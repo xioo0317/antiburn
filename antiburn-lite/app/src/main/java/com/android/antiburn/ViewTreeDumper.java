@@ -15,19 +15,21 @@ import com.android.antiburn.compat.callbacks.XC_LoadPackage;
 /**
  * v3.8.17 通用节点树导出器 —— 六目标 App 全覆盖，写 {@code <应用拼名>.log}。
  *
- * <p>取代旧 {@link VideoAppProbe} 的「只对快手 / B站 + 需开诊断日志 + 30 秒一次」限制：
- * 调试期目标是「用户不再手动抓树，直接指出想隐藏的地方」，因此本导出器：</p>
+ * <p>取代旧 {@link VideoAppProbe} 的「只对快手 / B站 + 需开诊断日志 + 30 秒一次」限制。
+ * v3.8.18 起从「常开」改为<b>受控触发</b>：App 调试页选某应用 → 写 {@link Config#treeDumpTarget}
+ * 并 root 跳转该 App → 本 App 进程 onResume 读到 target 与自身拼名一致才抓；抓到后经
+ * {@link XposedInit#sendTree} 分块回写，由有写权限的 App 进程落盘 {@code <拼名>.log}。</p>
  * <ul>
- *   <li><b>常开</b>：不看 {@link Config#enableLog}，由编译期 {@link #TREE_DUMP_ENABLED} 控制，
- *       调试结束改 false 即全量停用；</li>
+ *   <li><b>受控</b>：只有 {@link Config#treeDumpTarget} 等于自身 {@link #logName} 才抓，其他 App
+ *       完全不写盘；抓完不自动清目标（用户切页 / 反复触发都会覆盖成最新树，直到在调试页改选别的）；</li>
  *   <li><b>六 App 全覆盖</b>：抖音 / 快手 / B站 / 红果短剧 / 火龙漫剧 / 红果免费漫剧，
- *       文件名由 {@link VideoApps#treeLogName(String)} 统一给出（douyin/kuaishou/bilibili/
- *       hongguoduanju/huolong/hongguomianju.log）；</li>
+ *       文件名由 {@link VideoApps#treeLogName(String)} 统一给出；</li>
  *   <li><b>页面随动</b>：onResume + 全局布局变化都触发，按 {@link #DUMP_INTERVAL_MS} 节流，
  *       保证用户切到目标页后 ≈1 秒内拿到该页最新树；</li>
+ *   <li><b>可靠落盘</b>：hook 进程无权写文件，文本经 ConfigProvider 分块回传 App 进程代写
+ *       （v3.8.17 直接写盘从未成功，本版修复）；</li>
  *   <li><b>调试友好</b>：每个节点带序号 / 层级缩进 / 类名 / id 名 + 十六进制 / 屏幕坐标 /
- *       尺寸 / visibility / alpha / shown / clickable / 子节点数 / text / contentDescription，
- *       用户「指出哪里要隐藏」时可凭屏幕位置或文案精确定位到节点。</li>
+ *       尺寸 / visibility / alpha / shown / clickable / 子节点数 / text / contentDescription。</li>
  * </ul>
  *
  * <p>全程只读：不 setAlpha / setVisibility / setX / setY，不改任何 View 属性；
@@ -113,6 +115,30 @@ public final class ViewTreeDumper {
             Log.e(TAG, "hook onResume failed", t);
             XposedInit.diagForce("TREEDUMP HOOK FAIL: " + Log.getStackTraceString(t));
         }
+        // 受控抓树：调试页写 target 后 root 跳转本 App，存在「config 还没通过 provider 传过来」
+        // 的竞态（reload 1.2s 节流 + provider join 2.5s）。onResume 后 20 秒内每 2s 补一次，
+        // requestDump 内部 targetMatches + 1.2s 节流，抓到后写盘由 hash 去重，重复触发无副作用。
+        try {
+            final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+            h.postDelayed(new Runnable() {
+                int tries = 0;
+                @Override
+                public void run() {
+                    try {
+                        View d = currentDecor;
+                        if (d != null && targetMatches()) {
+                            requestDump(d, currentAct);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    tries++;
+                    if (tries < 10) {
+                        h.postDelayed(this, 2000L);
+                    }
+                }
+            }, 1500L);
+        } catch (Throwable ignored) {
+        }
         return true;
     }
 
@@ -152,9 +178,20 @@ public final class ViewTreeDumper {
                 };
     }
 
+    /** 受控触发：仅当调试页选中的应用拼名 == 本进程拼名时才抓。 */
+    private static boolean targetMatches() {
+        String target = "";
+        try {
+            Config.reload();
+            target = Config.treeDumpTarget == null ? "" : Config.treeDumpTarget.trim();
+        } catch (Throwable ignored) {
+        }
+        return !target.isEmpty() && target.equals(logName);
+    }
+
     /** 节流 + 下一帧再取坐标：onResume 时 View 尚未 layout，getWidth/getLocation 全为 0。 */
     private static void requestDump(final View root, final String actClass) {
-        if (root == null) {
+        if (root == null || !targetMatches()) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -222,14 +259,26 @@ public final class ViewTreeDumper {
         if (hash == lastWrittenHash) {
             return;
         }
-        boolean ok = XposedInit.writeTreeFile(label + ".log", text);
+        // v3.8.18：hook 进程无权写文件，改经 ConfigProvider 分块回写 App 进程落盘。
+        android.content.Context ctx = null;
+        try {
+            ctx = root.getContext();
+        } catch (Throwable ignored) {
+        }
+        if (ctx == null) {
+            try {
+                ctx = XposedInit.currentApplication();
+            } catch (Throwable ignored) {
+            }
+        }
+        boolean ok = XposedInit.sendTree(ctx, label + ".log", text);
         if (ok) {
             lastWrittenHash = hash;
         }
-        XposedInit.diag("TREEDUMP " + label + " nodes=" + counter[0]
-                + " chars=" + text.length() + " written=" + ok + " file=" + label + ".log");
+        XposedInit.diagForce("TREEDUMP " + label + " nodes=" + counter[0]
+                + " chars=" + text.length() + " sent=" + ok + " file=" + label + ".log");
         if (!ok) {
-            Log.w(TAG, "tree dump write failed: " + label);
+            Log.w(TAG, "tree dump send failed: " + label);
         }
     }
 

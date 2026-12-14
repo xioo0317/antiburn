@@ -86,6 +86,13 @@ public final class Config {
     public static volatile boolean enableKsQuickSettings = false;
     /** v3.8.10：快手「隐藏底部我 tab」试验开关——GONE 右下角「我」导航项。默认关，纯加性。 */
     public static volatile boolean enableKsHideNavMine = false;
+    /** v3.8.18：快手「红包」挂件隐藏——按几何特征（正方形、贴左右缘、可点击、无 id）整棵子树 GONE。默认关，纯加性。 */
+    public static volatile boolean enableKsHideRedPacket = false;
+    /**
+     * v3.8.18：抓树调试——目标应用拼名（douyin/kuaishou/...）。App 调试页点选后写入，
+     * hook 进程读到与自身 logName 一致才触发一次节点树抓取；空串表示不抓。
+     */
+    public static volatile String treeDumpTarget = "";
     public static volatile boolean enablePoem = false;
     /** v3.4.25：默认开启——球是「用户发现隐藏区域」的唯一入口，默认关等于没人知道。 */
     public static volatile boolean enableBall = true;
@@ -705,6 +712,8 @@ public final class Config {
                 + " v308=" + bits(enableDyMute)
                 + " v381=" + bits(enableKsQuickSettings)
                 + " v3810=" + bits(enableKsHideNavMine)
+                + " v3818=" + bits(enableKsHideRedPacket)
+                + " tree=" + (treeDumpTarget == null ? "-" : treeDumpTarget)
                 + " ver=" + BuildConfig.VERSION_NAME + staleTag());
     }
 
@@ -854,6 +863,9 @@ public final class Config {
         boolean ksqs = enableKsQuickSettings;
         // v3.8.10：快手隐藏底部「我」tab 试验开关，缺键沿用旧值（默认 false）
         boolean kshm = enableKsHideNavMine;
+        // v3.8.18：快手红包挂件隐藏开关 + 抓树目标，缺键沿用旧值
+        boolean kshrp = enableKsHideRedPacket;
+        String tdTarget = treeDumpTarget;
         boolean live = enableLive, poem = enablePoem, ball = enableBall;
         boolean ic = enableIcon, lg = enableLog;
         boolean ao = enableAppOverlay;
@@ -949,6 +961,8 @@ public final class Config {
                 case "enable_ks_like":        kslk = "1".equals(v); break;
                 case "enable_ks_quick_settings": ksqs = "1".equals(v); break;
                 case "enable_ks_hide_nav_mine":  kshm = "1".equals(v); break;
+                case "enable_ks_hide_red_packet": kshrp = "1".equals(v); break;
+                case "tree_dump_target": tdTarget = ConfStore.decodeValue(v); break;
                 // v2.7.1 旧键迁移：新独立键存在时一律优先，与键在文件中的先后顺序无关。
                 // 旧键先于新键出现时由后面的新键覆盖；旧键后出现时在这里跳过。
                 case "enable_video_right":
@@ -1083,6 +1097,9 @@ public final class Config {
         enableKsQuickSettings = ksqs;
         // v3.8.10
         enableKsHideNavMine = kshm;
+        // v3.8.18
+        enableKsHideRedPacket = kshrp;
+        treeDumpTarget = tdTarget == null ? "" : tdTarget;
         enableLive = live;
         enablePoem = poem;
         enableBall = ball;

@@ -524,8 +524,10 @@ private fun AbFeaturesPage(
             Triple(AbPage.DRAMA, "红果短剧", AbCatalog.drama),
             Triple(AbPage.KUAISHOU, "快手", AbCatalog.kuaishou),
             Triple(AbPage.BILIBILI, "哔哩哔哩", AbCatalog.bilibili),
-            // v3.8.8：火龙免费漫剧单开一页；红果免费漫剧不单开，归红果短剧页。
+            // v3.8.8：火龙免费漫剧单开一页。
             Triple(AbPage.KAIROS, "火龙漫剧", AbCatalog.kairos),
+            // v3.8.18：红果免费漫剧单开一页。
+            Triple(AbPage.HONGGUO_MIANJU, "红果免费漫剧", AbCatalog.hongguoMianju),
         )
         entries.forEachIndexed { i, (key, label, group) ->
             if (i > 0) Divider()
@@ -711,6 +713,21 @@ private fun AbAboutPage(
         }
     }
 
+    Group(title = "调试工具", colors = colors) {
+        Item(
+            onClick = { openPage(AbPage.DEBUG) },
+            title = { CouiText(text = "节点树抓取", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            summary = {
+                CouiText(
+                    text = "开发者用：选应用→跳转→抓取节点树生成日志，便于精确隐藏指定控件",
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            },
+            trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
+        )
+    }
+
     Group(title = "协议与说明", colors = colors) {
         val entries = listOf(
             AbPage.SUGGEST to "功能建议",
@@ -762,6 +779,7 @@ private fun AbSubPage(
         AbPage.ABOUT -> AbAboutPage(state, actions, colors, openPage)
         AbPage.CYCLE -> CycleGroup(state, actions, colors, dark)
         AbPage.INJECT -> InjectGroup(actions, colors)
+        AbPage.DEBUG -> TreeDumpDebugGroup(actions, colors)
         AbPage.LINKS, AbPage.SUGGEST, AbPage.THANKS, AbPage.DONATE -> InfoGroup(page, actions, colors)
         else -> AbCatalog.groups(page).forEach { SpecGroupView(it, state, actions, colors, dark) }
     }
@@ -822,6 +840,57 @@ private fun InjectGroup(actions: AbUiActions, colors: CouiPageColors) {
         Item(
             onClick = actions.onUploadLogs,
             title = { CouiText(text = "上传诊断日志", kind = CouiTextKind.ItemTitle, color = colors.title) },
+        )
+    }
+}
+
+/**
+ * v3.8.18 开发者调试页：列出六目标应用，点选后写 tree_dump_target 并 root 跳转该 App，
+ * 进入目标页后 hook 进程抓取节点树、经 App 进程落盘成 <拼名>.log。
+ */
+@Composable
+private fun TreeDumpDebugGroup(actions: AbUiActions, colors: CouiPageColors) {
+    val apps = listOf(
+        "douyin" to "抖音",
+        "kuaishou" to "快手",
+        "bilibili" to "哔哩哔哩",
+        "hongguoduanju" to "红果短剧",
+        "huolong" to "火龙漫剧",
+        "hongguomianju" to "红果免费漫剧",
+    )
+    Group(
+        title = "节点树抓取（调试）",
+        colors = colors,
+        footer = "点选应用后会自动跳转到该 App，请切到想隐藏的页面；约 1 秒后抓到最新节点树，"
+                + "生成 <应用拼名>.log（如 kuaishou.log）。抓取期间再次点选可覆盖；"
+                + "hook 进程无权直接写文件，日志由本 App 代写，请到「导出日志」或目录查看。",
+    ) {
+        apps.forEachIndexed { i, (pinyin, label) ->
+            if (i > 0) Divider()
+            Item(
+                onClick = { actions.onCaptureTree(pinyin) },
+                title = { CouiText(text = "抓取 $label", kind = CouiTextKind.ItemTitle, color = colors.title) },
+                summary = {
+                    CouiText(
+                        text = "跳转并抓取 → $pinyin.log",
+                        kind = CouiTextKind.ItemSummary,
+                        color = colors.summary,
+                    )
+                },
+                trailing = { Icon(AbIcons.Chevron, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            )
+        }
+        Divider()
+        Item(
+            onClick = { actions.onStopCaptureTree() },
+            title = { CouiText(text = "停止抓取", kind = CouiTextKind.ItemTitle, color = colors.title) },
+            summary = {
+                CouiText(
+                    text = "清空目标，已注入的 App 不再写树日志",
+                    kind = CouiTextKind.ItemSummary,
+                    color = colors.summary,
+                )
+            },
         )
     }
 }

@@ -238,6 +238,56 @@ public class XposedInit implements IXposedHookLoadPackage {
     }
 
     /**
+     * v3.8.18：被注入进程把节点树文本分块交回 App 进程落盘。
+     *
+     * <p>hook 进程是 untrusted_app：直写 /sdcard/Android 被分区存储拦，写 /data/local/tmp
+     * 被 SELinux 拦，su 又拿不到 —— 三条写路径全断，v3.8.17 的树日志从未真正落盘。
+     * 这里复用已验证可用的 ConfigProvider.call 通道（与 diag 同源），按 3500 字符分块，
+     * App 进程收齐后由有权限的自身落盘 {@code <拼名>.log}。</p>
+     *
+     * @param ctx      hook 进程 Context（用于 call provider）
+     * @param fileName 目标文件名，如 {@code kuaishou.log}
+     * @param text     完整树文本
+     * @return 是否所有分块都成功提交
+     */
+    public static boolean sendTree(android.content.Context ctx, String fileName, String text) {
+        if (ctx == null || fileName == null || text == null) {
+            return false;
+        }
+        final int chunk = 3500;
+        int total = (text.length() + chunk - 1) / chunk;
+        if (total <= 0) {
+            total = 1;
+        }
+        long session = System.currentTimeMillis();
+        boolean all = true;
+        try {
+            for (int i = 0; i < total; i++) {
+                int start = i * chunk;
+                int end = Math.min(start + chunk, text.length());
+                String piece = text.substring(start, end);
+                android.os.Bundle b = new android.os.Bundle();
+                b.putString(ConfigProvider.KEY_TOKEN, ConfigProvider.TOKEN);
+                b.putString(ConfigProvider.KEY_TREE_NAME, fileName);
+                b.putLong(ConfigProvider.KEY_TREE_SESSION, session);
+                b.putInt(ConfigProvider.KEY_TREE_INDEX, i);
+                b.putInt(ConfigProvider.KEY_TREE_COUNT, total);
+                b.putString(ConfigProvider.KEY_TREE_CHUNK, piece);
+                android.os.Bundle r = ctx.getContentResolver().call(
+                        android.net.Uri.parse("content://" + ConfigProvider.AUTHORITY),
+                        ConfigProvider.METHOD_PUT_TREE, null, b);
+                if (r == null || !r.getBoolean("ok", false)) {
+                    all = false;
+                }
+            }
+        } catch (Throwable t) {
+            diagForce("SENDTREE FAIL " + fileName + ": " + t);
+            return false;
+        }
+        return all;
+    }
+
+    /**
      * 取当前进程的 Application。
      *
      * <p>v2.9.3：原先只有一条 `ActivityThread.currentApplication()` 的反射。Android 11+
@@ -248,7 +298,7 @@ public class XposedInit implements IXposedHookLoadPackage {
      * 自己在 {@code Application.<init>} 上抓实例 —— 构造器不走虚分派，任何 Application
      * 子类都必经此处，拿到的就是这个进程唯一的 Application，且全程不碰隐藏 API。</p>
      */
-    private static android.content.Context currentApplication() {
+    static android.content.Context currentApplication() {
         try {
             android.content.Context c = AppContextHolder.currentApplication();
             if (c != null) {

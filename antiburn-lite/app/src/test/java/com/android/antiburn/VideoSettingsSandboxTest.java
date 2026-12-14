@@ -207,6 +207,23 @@ public class VideoSettingsSandboxTest {
         assertFalse(Config.enableKsQuickSettings);
     }
 
+    @Test
+    public void v3818KeysAreAdditiveAndOffByDefault() {
+        // v3.8.18：红包隐藏开关默认关、抓树目标默认空，纯加性不碰任何旧键。
+        String d = ConfStore.defaultContent();
+        assertTrue(d.contains("enable_ks_hide_red_packet=0"));
+        assertTrue(d.contains("tree_dump_target="));
+        assertFalse(Config.enableKsHideRedPacket);
+        assertEquals("", Config.treeDumpTarget);
+        // 六应用拼名映射完整，且与隐藏规则 Kind 刻意分离。
+        assertEquals("douyin", VideoApps.treeLogName("com.ss.android.ugc.aweme"));
+        assertEquals("kuaishou", VideoApps.treeLogName("com.smile.gifmaker"));
+        assertEquals("bilibili", VideoApps.treeLogName("tv.danmaku.bili"));
+        assertEquals("hongguoduanju", VideoApps.treeLogName("com.phoenix.read"));
+        assertEquals("huolong", VideoApps.treeLogName("com.tencent.kairos"));
+        assertEquals("hongguomianju", VideoApps.treeLogName("com.kylin.read"));
+    }
+
     private static Set<String> set(String... items) {
         return new HashSet<>(Arrays.asList(items));
     }

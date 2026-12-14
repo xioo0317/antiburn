@@ -132,6 +132,8 @@ public final class KuaishouHook {
         // v3.8.10：「隐藏底部我 tab」独立试验引擎 —— GONE 右下角「我」导航项，默认关。
         // 与主引擎解耦，关掉即全部还原；真机验证可行后再决定是否并入 VideoHideEngine。
         KsBottomTabEngine.init(lpparam);
+        // v3.8.18：「红包」挂件独立试验引擎 —— 按几何命中贴左右缘的正方形挂件，整棵子树 GONE，默认关。
+        KsRedPacketEngine.init(lpparam);
     }
 
     /**
