@@ -117,6 +117,8 @@ import com.android.antiburn.ui.AbScopeMenuAction
 import com.android.antiburn.ui.AbUiActions
 import com.android.antiburn.ui.AbUiState
 import com.android.antiburn.ui.AntiburnUi
+import com.android.antiburn.ui.ColorMode
+import com.android.antiburn.ui.ThemeStore
 import com.android.antiburn.ui.UiMode
 import com.android.antiburn.ui.UiModeStore
 
@@ -996,6 +998,9 @@ private fun BurnInProtectApp() {
     // 双 UI 架构：界面风格是纯应用设置（SharedPreferences），与 Hook 侧 antiburn.conf 无关。
     // 功能层只持有枚举，UI 通过 LocalUiMode 读取并分发；切一次立即重组整棵树。
     var uiMode by remember { mutableStateOf(UiModeStore.get(context)) }
+    // 主题配色 / 模糊开关：纯应用设置（SharedPreferences），与 Hook 侧 antiburn.conf 无关。
+    var colorMode by remember { mutableStateOf(ThemeStore.getColorMode(context)) }
+    var enableBlur by remember { mutableStateOf(ThemeStore.getEnableBlur(context)) }
 
     /** 打开外部链接（项目地址 / 开源项目致敬名单），失败时给出明确提示而不是静默无反应。 */
     val openUrl: (String) -> Unit = { url ->
@@ -1544,6 +1549,8 @@ private fun BurnInProtectApp() {
             lspVersion = lspVersion,
             rootManager = rootManager,
             uiMode = uiMode,
+            colorMode = colorMode,
+            enableBlur = enableBlur,
         ),
         actions = AbUiActions(
             onConfigChange = onStateChange,
@@ -1582,6 +1589,14 @@ private fun BurnInProtectApp() {
             onUiModeChange = { mode: UiMode ->
                 UiModeStore.set(context, mode)
                 uiMode = mode
+            },
+            onColorModeChange = { mode: ColorMode ->
+                ThemeStore.setColorMode(context, mode)
+                colorMode = mode
+            },
+            onEnableBlurChange = { enable: Boolean ->
+                ThemeStore.setEnableBlur(context, enable)
+                enableBlur = enable
             },
         ),
     )

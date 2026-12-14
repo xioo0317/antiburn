@@ -17,8 +17,8 @@ android {
         applicationId "com.android.antiburn"
         minSdk 33
         targetSdk 37
-        versionCode 232
-        versionName "3.9.0"
+        versionCode 233
+        versionName "3.9.1"
     }
 
     compileOptions {

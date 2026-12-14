@@ -30,8 +30,9 @@ docs/            版本说明与设计记录
 
 ## 版本
 
-当前源码版本 `3.9.0`（vc232）。v3.9.0 起采用 Coui（ColorOS）/ Miuix（MIUI）双 UI 架构，
-可在「设置 › 主题设置」切换；组件库与架构说明见 [docs/防烧屏v3.9.0-双UI架构说明.md](docs/防烧屏v3.9.0-双UI架构说明.md)。
+当前源码版本 `3.9.1`（vc233）。v3.9.0 起采用 Coui（ColorOS）/ Miuix（MIUI）双 UI 架构，
+可在「设置 › 主题设置」切换；v3.9.1 补齐玻璃顶栏、液态玻璃导航、深浅色 + 莫奈取色与预测性返回手势。
+组件库与架构说明见 [docs/防烧屏v3.9.0-双UI架构说明.md](docs/防烧屏v3.9.0-双UI架构说明.md)。
 本仓库不提供安装包，安装与更新只在镜像仓库 Releases：
 https://github.com/Xposed-Modules-Repo/io.github.wumisc.antiburn/releases
 

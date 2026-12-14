@@ -44,6 +44,10 @@ data class AbUiState(
     val rootManager: String = "",
     // ---- 双 UI 架构：当前界面风格（Coui / Miuix），由功能层持久化 ----
     val uiMode: UiMode = UiMode.Coui,
+    // ---- 主题：深浅色 + 莫奈取色（照 KSU ColorMode），由功能层持久化 ----
+    val colorMode: ColorMode = ColorMode.SYSTEM,
+    /** 模糊 / 液态玻璃开关（设备不支持 RuntimeShader 时自动降级为纯色）。 */
+    val enableBlur: Boolean = true,
 )
 
 /**
@@ -91,6 +95,9 @@ data class AbUiActions(
     val onStopCaptureTree: () -> Unit,
     // ---- 双 UI 架构：切换界面风格（UI 只传枚举，落盘由功能层负责）----
     val onUiModeChange: (UiMode) -> Unit,
+    // ---- 主题：切换配色模式 / 模糊开关（UI 只传值，落盘由功能层负责）----
+    val onColorModeChange: (ColorMode) -> Unit,
+    val onEnableBlurChange: (Boolean) -> Unit,
 )
 
 /** 二级页面 key。UI 层内部导航用，不泄漏给功能层。 */
