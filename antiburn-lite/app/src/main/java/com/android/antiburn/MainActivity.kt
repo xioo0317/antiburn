@@ -290,6 +290,8 @@ data class AbState(
     val enableKsHideNavMine: Boolean = false,
     /** v3.8.18：快手「红包」挂件隐藏（几何命中贴边正方形，整棵子树 GONE），默认关。 */
     val enableKsHideRedPacket: Boolean = false,
+    /** v3.8.19：快手「分享按钮」隐藏（按 forward_button id 命中，整棵子树 GONE），默认关。 */
+    val enableKsHideShare: Boolean = false,
     val hideSec: Int = 30,
     val showSec: Int = 10,
     val customPoems: String = "",
@@ -367,6 +369,8 @@ private val AbStateSaver = listSaver(
             s.enableKsHideNavMine,
             // v3.8.18：索引 62，纯追加不动旧索引
             s.enableKsHideRedPacket,
+            // v3.8.19：索引 63，纯追加不动旧索引
+            s.enableKsHideShare,
         )
     },
     restore = { l: List<Any> ->
@@ -465,6 +469,8 @@ private val AbStateSaver = listSaver(
                 enableKsHideNavMine = Bool(61),
                 // v3.8.18：索引 62，旧 Bundle 缺项兜底 false
                 enableKsHideRedPacket = Bool(62),
+                // v3.8.19：索引 63，旧 Bundle 缺项兜底 false
+                enableKsHideShare = Bool(63),
             )
         }
     },
@@ -583,6 +589,8 @@ object AbConf {
             enableKsHideNavMine = b(map["enable_ks_hide_nav_mine"]),
             // v3.8.18：红包挂件隐藏，缺键默认 false
             enableKsHideRedPacket = b(map["enable_ks_hide_red_packet"]),
+            // v3.8.19：分享按钮隐藏，缺键默认 false
+            enableKsHideShare = b(map["enable_ks_hide_share"]),
             hideSec = i(map["hide_duration"], 30),
             showSec = i(map["show_duration"], 10),
             customPoems = "",
@@ -686,6 +694,8 @@ object AbConf {
         lines["enable_ks_hide_nav_mine"] = if (s.enableKsHideNavMine) "1" else "0"
         // v3.8.18：红包挂件隐藏
         lines["enable_ks_hide_red_packet"] = if (s.enableKsHideRedPacket) "1" else "0"
+        // v3.8.19：快手互动按钮隐藏
+        lines["enable_ks_hide_share"] = if (s.enableKsHideShare) "1" else "0"
         lines["hide_duration"] = s.hideSec.coerceIn(5, 3600).toString()
         lines["show_duration"] = s.showSec.coerceIn(1, 3600).toString()
         // 多行文本必须编码成单行，否则后面的 key 会被挤成非法行、配置解析错乱
@@ -788,6 +798,8 @@ object AbConf {
         putB("enable_ks_hide_nav_mine", old.enableKsHideNavMine, new.enableKsHideNavMine)
         // v3.8.18
         putB("enable_ks_hide_red_packet", old.enableKsHideRedPacket, new.enableKsHideRedPacket)
+        // v3.8.19
+        putB("enable_ks_hide_share", old.enableKsHideShare, new.enableKsHideShare)
         if (old.hideSec != new.hideSec) m["hide_duration"] = new.hideSec.coerceIn(5, 3600).toString()
         if (old.showSec != new.showSec) m["show_duration"] = new.showSec.coerceIn(1, 3600).toString()
         if (old.customPoems != new.customPoems) {

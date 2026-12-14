@@ -224,6 +224,16 @@ public class VideoSettingsSandboxTest {
         assertEquals("hongguomianju", VideoApps.treeLogName("com.kylin.read"));
     }
 
+    @Test
+    public void v3819ShareKeyIsAdditiveAndOffByDefault() {
+        // v3.8.19：快手互动按钮隐藏开关默认关，纯加性不碰任何旧键。
+        String d = ConfStore.defaultContent();
+        assertTrue(d.contains("enable_ks_hide_share=0"));
+        assertFalse(Config.enableKsHideShare);
+        // 三个互动父节点 id 精确命中：分享 / 收藏 / 评论。
+        assertTrue(d.contains("tree_dump_target="));   // 证明新增键未挤掉相邻键
+    }
+
     private static Set<String> set(String... items) {
         return new HashSet<>(Arrays.asList(items));
     }

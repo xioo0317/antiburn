@@ -134,6 +134,9 @@ public final class KuaishouHook {
         KsBottomTabEngine.init(lpparam);
         // v3.8.18：「红包」挂件独立试验引擎 —— 按几何命中贴左右缘的正方形挂件，整棵子树 GONE，默认关。
         KsRedPacketEngine.init(lpparam);
+        // v3.8.19：「互动按钮」表驱动引擎 —— 按 id 精确命中分享/收藏/评论父容器，整棵子树 GONE，默认关。
+        // 同一个开关控制，后续新增按钮只在引擎 TARGET_IDS 加一行。
+        KsShareEngine.init(lpparam);
     }
 
     /**

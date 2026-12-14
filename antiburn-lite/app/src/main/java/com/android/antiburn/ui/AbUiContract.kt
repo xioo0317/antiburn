@@ -208,6 +208,7 @@ internal object AbCatalog {
             // v3.8.10：隐藏底部「我」tab 试验——按抓树几何命中右下角导航项，GONE 隐藏，可随时关掉还原。
             BoolSpec("全屏去黑条（测试）", "整条底部导航 GONE + 视频铺满到屏幕底，试验引擎，可关掉还原", { it.enableKsHideNavMine }, { s, v -> s.copy(enableKsHideNavMine = v) }),
             BoolSpec("红包", "贴左/右缘的正方形挂件（约 81dp、可点击、无文字）整棵子树隐藏，可关掉还原", { it.enableKsHideRedPacket }, { s, v -> s.copy(enableKsHideRedPacket = v) }),
+            BoolSpec("互动按钮", "隐藏分享/收藏/评论/点赞父容器及整棵子树（按 *_button id 命中，连数字一起隐藏），可关掉还原", { it.enableKsHideShare }, { s, v -> s.copy(enableKsHideShare = v) }),
             BoolSpec("底部字幕", "", { it.enableBottomCaption }, { s, v -> s.copy(enableBottomCaption = v) }),
             BoolSpec("右侧操作栏", "", { it.enableRightActions }, { s, v -> s.copy(enableRightActions = v) }),
             BoolSpec("红点", "", { it.enableRedDot }, { s, v -> s.copy(enableRedDot = v) }),
